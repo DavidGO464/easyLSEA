@@ -111,19 +111,28 @@ plot_lsea <- function(
                          size = st$base_size / 3.6, family = st$font_family, colour = "grey20") +
       ggplot2::scale_fill_gradient2(low = st$low, mid = st$mid, high = st$high,
                                     midpoint = 0, limits = c(-lim, lim), na.value = "white",
-                                    name = "Effect\n(significant\nsets)") +
+                                    name = "Effect") +
       ggplot2::scale_colour_manual(values = c(sig = "black", ns = "grey55"),
                                    labels = c(sig = paste0("FDR < ", fdr_thresh),
                                               ns = "not significant"),
                                    name = paste0(ef$name, " FDR")) +
-      ggplot2::scale_size_continuous(range = c(2.5, 10), name = "Lipids") +
+      ggplot2::scale_size_continuous(range = c(2.5, 10), name = "Lipids",
+                                     breaks = function(l) unique(round(pretty(l, n = 3)))) +
+      ggplot2::guides(
+        fill = ggplot2::guide_colourbar(order = 1, barheight = ggplot2::unit(16, "mm"),
+                                        barwidth = ggplot2::unit(4, "mm")),
+        colour = ggplot2::guide_legend(order = 2, override.aes = list(size = 3)),
+        size = ggplot2::guide_legend(order = 3)) +
       ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = c(0.08, 0.9))) +
       ggplot2::coord_cartesian(clip = "off") +
       ggplot2::labs(title = title, x = ef$lab, y = NULL,
                     subtitle = if (!publication) paste0(cmp, " \u00b7 ", .level_name(lvl),
                       " \u00b7 filled = FDR < ", fdr_thresh, " (", ef$name, ", BH)",
                       if (engine != "camera") " \u00b7 exploratory: assumes independent lipids" else "")) +
-      .theme_pub(st)
+      .theme_pub(st) +
+      ggplot2::theme(legend.spacing.y = ggplot2::unit(1, "mm"),
+                     legend.key.height = ggplot2::unit(4.5, "mm"),
+                     legend.margin = ggplot2::margin(1, 1, 1, 1))
     attr(p, "n_sets") <- nrow(df)
     p
   }

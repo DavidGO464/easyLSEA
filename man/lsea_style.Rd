@@ -23,7 +23,8 @@ lsea_style(
   legend_position = NULL,
   legend_title = NULL,
   grid = TRUE,
-  theme = NULL
+  theme = NULL,
+  wrap_width = 95
 )
 }
 \arguments{
@@ -61,6 +62,10 @@ every plot the call returns, so use them when building one plot.}
 
 \item{theme}{A complete ggplot2 theme to start from (default
 \code{theme_bw}), e.g. \code{ggplot2::theme_classic()}.}
+
+\item{wrap_width}{Subtitles and captions longer than this many characters
+are wrapped onto several lines so they are not cut off. \code{Inf} turns
+wrapping off.}
 }
 \value{
 An \code{easyLSEA_style} list.

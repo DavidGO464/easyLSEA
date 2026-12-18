@@ -155,8 +155,10 @@ methods_text <- function(result, lang = c("en", "es")) {
 #' Figure legend for an easyLSEA plot
 #'
 #' @param result An \code{easyLSEA_result}.
-#' @param plot Name of the plot in \code{result$plots$lsea} (e.g.
-#'   \code{"bubble_01_Class"}, \code{"dist_01_Class"}).
+#' @param plot Name of a plot in \code{result$plots}: an enrichment plot
+#'   (\code{"bubble_01_Class"}, \code{"dist_01_Class"}, ...), a chain plot
+#'   (\code{"tile_Cer"}, \code{"trend_length_species_PC"}, ...) or
+#'   \code{"structure_sets"}.
 #' @param lang \code{"en"} or \code{"es"}.
 #' @return A character string.
 #' @export
@@ -170,6 +172,31 @@ figure_legend <- function(result, plot, lang = c("en", "es")) {
   type <- sub("_(0[1-3]_.*|[^_]*)$", "", plot)
   fdr <- sprintf("FDR < %g (Benjamini-Hochberg)", lp$fdr_thresh)
   n <- sprintf(if (es) "%d l\u00edpidos analizados" else "%d lipids analysed", k[["analysed"]])
+  cls <- sub("^(tile|trend_length|trend_unsat)_(species_)?", "", plot)
+  sp <- grepl("^(tile|trend_length|trend_unsat)_species_", plot)
+  lev <- if (sp) (if (es) "composici\u00f3n total (carbonos y dobles enlaces totales)" else
+    "sum composition (total carbons and double bonds)") else
+    (if (es) "la cadena analizada seg\u00fan la estructura de la clase" else
+      "the chain analysed for that class (structure-aware)")
+  if (grepl("^tile_", plot)) return(if (es) sprintf(
+    "%s: longitud de cadena (y) frente a n\u00famero de dobles enlaces (x), %s; %s. Color: log2FC medio de los l\u00edpidos de la celda. Texto: n\u00famero de l\u00edpidos y, entre par\u00e9ntesis con *, los significativos (valor p ajustado < %g).",
+    cls, cmp, lev, lp$fdr_thresh) else sprintf(
+    "%s: chain length (y) by number of double bonds (x), %s; %s. Colour: mean log2FC of the lipids in the cell. Text: number of lipids and, in parentheses with *, those significant (adjusted p < %g).",
+    cls, cmp, lev, lp$fdr_thresh))
+  if (grepl("^trend_(length|unsat)_", plot)) {
+    ax <- if (grepl("^trend_length", plot)) (if (es) "la longitud de cadena" else "chain length") else
+      (if (es) "el n\u00famero de dobles enlaces" else "the number of double bonds")
+    return(if (es) sprintf(
+      "%s: log2FC frente a %s, %s; %s. Cada punto es una cadena de un l\u00edpido, coloreada seg\u00fan la significancia del l\u00edpido (valor p ajustado < %g). La curva es un resumen descriptivo. Rho de Spearman con valor p por permutaci\u00f3n a nivel de l\u00edpido y FDR de Benjamini-Hochberg sobre todas las pruebas de tendencia. An\u00e1lisis exploratorio: supone l\u00edpidos independientes.",
+      cls, ax, cmp, lev, lp$fdr_thresh) else sprintf(
+      "%s: log2FC against %s, %s; %s. Each point is a chain of a lipid, coloured by the lipid's significance (adjusted p < %g). The curve is a descriptive summary. Spearman's rho with a lipid-level permutation p-value and Benjamini-Hochberg FDR across all trend tests. Exploratory analysis: assumes independent lipids.",
+      cls, ax, cmp, lev, lp$fdr_thresh))
+  }
+  if (identical(plot, "structure_sets")) return(if (es) sprintf(
+    "Conjuntos definidos por estructura, %s. Cada conjunto se compara con los dem\u00e1s l\u00edpidos de su grupo (n del conjunto frente a n de los dem\u00e1s). Eje x: efecto (%s). Puntos rellenos: FDR < %g (Benjamini-Hochberg sobre todos los conjuntos definidos por estructura); vac\u00edos: no significativos.%s",
+    cmp, lp$primary_engine, lp$fdr_thresh, if (lp$primary_engine != "camera") " An\u00e1lisis exploratorio: supone l\u00edpidos independientes." else "") else sprintf(
+    "Structure-defined lipid sets, %s. Each set is compared with the other lipids of its parent group (n in the set versus n of the others). x-axis: effect (%s). Filled points: FDR < %g (Benjamini-Hochberg across all structure-defined sets); open points: not significant.%s",
+    cmp, lp$primary_engine, lp$fdr_thresh, if (lp$primary_engine != "camera") " Exploratory analysis: assumes independent lipids." else ""))
   txt <- switch(sub("^(bubble_combined|bubble_ks|bubble_fgsea|bubble|barplot|dist_sig|dist|running_sum).*$", "\\1", type),
     bubble = if (es) sprintf("Enriquecimiento de conjuntos lip\u00eddicos por %s, %s (%s). Cada punto es un conjunto; el tama\u00f1o indica el n\u00famero de l\u00edpidos y el eje x el efecto (%s). Puntos rellenos: %s en el motor principal (%s); vac\u00edos: no significativos.", lv, cmp, n, lp$primary_engine, fdr, lp$primary_engine) else
       sprintf("Lipid set enrichment by %s, %s (%s). Each point is a set; size shows the number of lipids and the x-axis the effect (%s). Filled points: %s in the primary engine (%s); open points: not significant.", lv, cmp, n, lp$primary_engine, fdr, lp$primary_engine),

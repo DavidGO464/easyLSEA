@@ -162,7 +162,7 @@ compare_chains <- function(
         title = paste0("log2 fold change by chain ", axis, ", by lipid class"),
         subtitle = paste0(cmp, "  |  line: linear fit  |  rho and FDR: lipid-level permutation test"),
         x = if (axis == "length") paste0(what, " length (carbons)") else paste0(what, " unsaturation (double bonds)"),
-        y = paste0("log2 fold change (", cmp, ")"))
+        y = "log2 fold change")
     if (!has_sig) p <- p + ggplot2::guides(colour = "none")
   }
   p <- p + .theme_chain(st) +

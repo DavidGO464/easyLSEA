@@ -36,7 +36,8 @@ used only if present; set to \code{NULL} to ignore.}
 
 \item{class_col}{Optional column with a lipid class assigned upstream
 (e.g. lipidr's \code{Class}). When given, it is used instead of the
-built-in annotator, after the internal-standard and ether checks.}
+built-in annotator, after the internal-standard and ether checks. Rows
+where it is empty keep the built-in annotation.}
 
 \item{istd_col}{Optional logical column flagging internal standards (e.g.
 lipidr's \code{istd}). If \code{NULL}, a column named \code{istd},

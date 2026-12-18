@@ -128,3 +128,41 @@ test_that("export writes tables, reproducibility files and glyph-safe PDFs", {
                     "structure_sets.csv", "methods.txt", "reproduce.R") %in% names(files)))
   expect_true(any(grepl("^trend_length_", names(files))))
 })
+
+
+test_that("HTML report is written, also to a relative folder", {
+  skip_if_not_installed("rmarkdown"); skip_if_not(rmarkdown::pandoc_available())
+  skip_on_cran()
+  d <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
+  r <- easyLSEA(d, lipid_col = "Molecule", engine = "ks", n_perm = 20L, verbose = FALSE)
+  withr::with_tempdir({
+    files <- expect_no_warning(export_lsea(r, dir = "rel_out", format = "html", verbose = FALSE))
+    hp <- files[grepl("report\\.html$", files)]
+    expect_length(hp, 1L)
+    html <- readLines(hp, warn = FALSE)
+    expect_true(any(grepl("Lipid set enrichment", html)))
+    expect_true(any(grepl("Quality control", html)))
+  })
+})
+
+test_that("every plot in a result has a figure legend in both languages", {
+  d <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
+  r <- easyLSEA(d, lipid_col = "Molecule", engine = "ks", n_perm = 20L, verbose = FALSE)
+  nm <- c(names(r$plots$lsea), names(r$plots$chains), names(r$plots$structure))
+  for (lg in c("en", "es")) {
+    leg <- vapply(nm, function(n) figure_legend(r, n, lg), character(1))
+    expect_false(any(grepl("No legend|no disponible|No hay", leg)))
+  }
+  expect_match(figure_legend(r, "tile_Cer"), "chain length")
+  expect_match(figure_legend(r, "trend_unsat_species_PC", "es"), "dobles enlaces")
+})
+
+test_that("long subtitles are wrapped, and the chain configuration is passed as cls_config", {
+  d <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
+  r <- easyLSEA(d, lipid_col = "Molecule", case_lbl = "HighFat_water", ref_lbl = "NormalDiet_water",
+                engine = "ks", n_perm = 20L, verbose = FALSE)
+  sub <- r$plots$lsea$bubble_01_Class$labels$subtitle
+  expect_true(all(nchar(strsplit(sub, "\n")[[1]]) <= 95))
+  cfg <- default_chain_config()
+  expect_error(parse_lipid_chains(r$input$data, lipid_col = "Molecule", cls_config = cfg), NA)
+})

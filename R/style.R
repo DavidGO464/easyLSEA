@@ -28,6 +28,9 @@
 #'   \code{"left"} or \code{"none"}. \code{NULL} keeps each plot's default.
 #' @param legend_title Replaces the title of the colour/fill legend.
 #' @param grid Show major grid lines.
+#' @param wrap_width Subtitles and captions longer than this many characters
+#'   are wrapped onto several lines so they are not cut off. \code{Inf} turns
+#'   wrapping off.
 #' @param theme A complete ggplot2 theme to start from (default
 #'   \code{theme_bw}), e.g. \code{ggplot2::theme_classic()}.
 #' @return An \code{easyLSEA_style} list.
@@ -45,7 +48,8 @@ lsea_style <- function(
     sig_point = NULL, ns_point = NULL, curve = NULL, concordance = NULL,
     font_family = "", base_size = 11,
     title = NULL, subtitle = NULL, caption = NULL, x_lab = NULL, y_lab = NULL,
-    legend_position = NULL, legend_title = NULL, grid = TRUE, theme = NULL
+    legend_position = NULL, legend_title = NULL, grid = TRUE, theme = NULL,
+    wrap_width = 95
 ) {
   palette <- match.arg(palette)
   pal <- switch(palette,
@@ -80,7 +84,7 @@ lsea_style <- function(
     title = title, subtitle = subtitle, caption = caption,
     x_lab = x_lab, y_lab = y_lab,
     legend_position = legend_position, legend_title = legend_title,
-    grid = grid, theme = theme), class = "easyLSEA_style")
+    grid = grid, theme = theme, wrap_width = wrap_width), class = "easyLSEA_style")
 }
 
 #' @export
@@ -131,6 +135,13 @@ print.easyLSEA_style <- function(x, ...) {
   lab <- lab[!vapply(lab, is.null, logical(1L))]
   lab <- lapply(lab, function(z) if (identical(z, "")) NULL else z)
   if (length(lab)) p <- p + do.call(ggplot2::labs, lab)
+  ww <- st$wrap_width %||% 95
+  if (is.finite(ww)) for (k in c("subtitle", "caption")) {
+    txt <- p$labels[[k]]
+    if (is.character(txt) && length(txt) == 1L && nzchar(txt))
+      p$labels[[k]] <- paste(unlist(lapply(strsplit(txt, "\n", fixed = TRUE)[[1L]],
+        function(l) if (nzchar(l)) strwrap(l, width = ww) else "")), collapse = "\n")
+  }
   if (!is.null(st$legend_title))
     p <- p + ggplot2::labs(fill = st$legend_title)
   if (!is.null(st$legend_position))

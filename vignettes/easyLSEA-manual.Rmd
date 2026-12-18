@@ -15,10 +15,13 @@ vignette: >
 
 ```{r setup, include = FALSE}
 has_fgsea <- requireNamespace("fgsea", quietly = TRUE)
+# Accented characters in printed output need a UTF-8 locale
+if (!l10n_info()[["UTF-8"]])
+  suppressWarnings(try(Sys.setlocale("LC_CTYPE", "C.UTF-8"), silent = TRUE))
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7.2,
                       fig.height = 4.6, dpi = 72, out.width = "100%",
                       message = FALSE, warning = FALSE)
-options(width = 140)
+options(width = 84)
 ```
 
 This manual covers every feature of easyLSEA and explains every output.
@@ -85,7 +88,8 @@ diet.
 
 ```{r}
 d <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
-head(d[, c("Molecule", "Class", "istd", "logFC", "AveExpr", "t", "P.Value", "adj.P.Val")], 4)
+print(head(d[, c("Molecule", "Class", "istd", "logFC", "AveExpr", "t", "P.Value", "adj.P.Val")], 4),
+      digits = 3)
 ```
 
 ## Sample-level data (sample mode)
@@ -192,7 +196,7 @@ prep
 `qc$counts` gives the number of rows affected by each step.
 
 ```{r}
-res$qc$counts
+data.frame(count = res$qc$counts)
 ```
 
 | Entry | Meaning |
@@ -204,12 +208,14 @@ res$qc$counts
 | `identical_statistics` | rows merged into another feature |
 | `unannotated` | rows removed because no class could be assigned |
 | `analysed` | lipids that enter every analysis |
+| `unannotated_in_background` | unannotated lipids kept in the ranked list (only with `keep_unannotated_in_background = TRUE`) |
 | `ether` | analysed lipids that are ether lipids |
 
 `qc$removed` lists every removed row with the reason.
 
 ```{r}
-head(res$qc$removed[, c("name", "reason", "detail")], 8)
+head(res$qc$removed[, c("name", "reason")], 6)
+res$qc$removed$detail[c(1, 3)]
 ```
 
 `qc$identical` lists merged features. `PC(O-38:2)` and `PC(P-38:1)` are
@@ -226,7 +232,7 @@ head(res$qc$identical, 4)
 | Argument | Choices | Effect |
 |---|---|---|
 | `annotator` | `"internal"` (default), `"lipidAnnotator"` | built-in classifier, or the full parser `annotate_lipid()` |
-| `class_col` | a column name | use your own classes |
+| `class_col` | a column name | use your own classes; rows where the column is empty keep the built-in annotation |
 | `istd_col` | a column name | flag column for standards |
 | `ether` | `"separate"`, `"merge"` | ether classes apart or pooled |
 | `dedup` | `"max_abundance"`, `"first"`, `"mean"`, `"none"` | which repeated measurement is kept; never chosen by p-value |
@@ -275,9 +281,9 @@ either engine" rule, because it raises the false-positive rate.
 
 ```{r}
 cmb <- res$lsea$combined
-cols <- intersect(c("Level", "Group", "Size", "Direction", "NES", "FDR_primary",
-                    "Significant", "FDR_KS", "Concordance"), names(cmb))
-print(cmb[, cols], digits = 2, row.names = FALSE)
+cols <- intersect(c("Group", "Size", "Direction", "NES", "FDR_primary",
+                    "Significant", "Concordance"), names(cmb))
+print(cmb[cmb$Level == "LipidClass", cols], digits = 2, row.names = FALSE)
 ```
 
 Every column of `res$lsea$combined`:
@@ -295,6 +301,9 @@ Every column of `res$lsea$combined`:
 | `fgsea_pval`, `FDR_fgsea`, `log2err` | fgsea p-value, FDR and the precision of the p-value estimate |
 | `N_leadingEdge`, `LeadingEdge` | number and names of the lipids that drive the fgsea result |
 | `KS_D`, `KS_pval`, `FDR_KS` | KS statistic (0 to 1), p-value and FDR |
+| `Direction_KS` | direction of the set from its effect size (can differ from `Direction`, which comes from the primary engine) |
+| `KS_ties` | `TRUE` when tied values made the KS p-value approximate |
+| `Correlation`, `Direction_camera`, `camera_pval`, `FDR_camera` | sample mode only: inter-lipid correlation estimated for the set, and camera's direction, p-value and FDR |
 | `DirectionalScore` | Hedges' g of log2FC, set versus other lipids: a standardized effect size; about 0.2 small, 0.5 medium, 0.8 large |
 | `DS_perm_pval` | permutation p-value of that effect size |
 | `Median_log2FC_set`, `Median_log2FC_background`, `Delta_median_log2FC` | median fold change of the set, of the other lipids, and the difference |
@@ -334,6 +343,7 @@ cs <- res$lsea$camera_sensitivity
 cs <- cs[cs$Level == "LipidClass", ]
 wide <- reshape(cs[, c("Group", "rho", "FDR_cameraPR")], idvar = "Group",
                 timevar = "rho", direction = "wide")
+names(wide) <- sub("FDR_cameraPR.", "FDR, rho=", names(wide), fixed = TRUE)
 print(wide, digits = 2, row.names = FALSE)
 ```
 
@@ -366,7 +376,7 @@ that class.
 | LPC, LPE, LPI, LPG, LPA, LPS, CAR, FA, CE | the single chain | |
 
 `default_chain_config()` returns this table as a list that you can edit
-and pass to `parse_lipid_chains(config = )`.
+and pass to `parse_lipid_chains(cls_config = )`.
 
 Two levels are analysed:
 
@@ -407,7 +417,7 @@ names written with "_" in classes analysed at sn-2.
 
 ```{r}
 tr <- res$chains$trends
-print(tr[order(tr$FDR), c("LipidClass", "level", "chain_type", "axis", "n_lipids",
+print(tr[order(tr$FDR), c("LipidClass", "level", "axis", "n_lipids",
                           "spearman_rho", "perm_pval", "slope", "FDR")][1:8, ],
       digits = 2, row.names = FALSE)
 ```
@@ -499,8 +509,7 @@ does not depend on whether PC changed as a whole.
 
 ```{r}
 st <- res$structure$combined
-print(head(st[, c("Parent", "Feature", "Group", "Size", "Background_size",
-                  "Direction", "FDR_primary", "Significant")], 8),
+print(head(st[, c("Set", "Size", "Background_size", "Direction", "FDR_primary")], 8),
       digits = 2, row.names = FALSE)
 ```
 
@@ -527,9 +536,9 @@ One row per lipid, for reading, filtering and supplementary tables.
 ```{r}
 lt <- res$lipid_table
 pick <- match(c("Cer", "PC O", "PG", "PC", "LPC"), lt$LipidClass)
-print(lt[pick, c("Lipid", "LipidClass", "Linkage", "Sum_composition",
-                               "Chain_1", "Chain_2", "Chain_roles", "Analysed_chain")],
+print(lt[pick, c("Lipid", "LipidClass", "Linkage", "Sum_composition", "Chain_1", "Chain_2")],
       row.names = FALSE)
+print(lt[pick, c("Lipid", "Chain_roles", "Analysed_chain")], row.names = FALSE)
 ```
 
 | Column | Meaning |
@@ -593,7 +602,8 @@ plot_distribution(res$input$data, res$lsea, "LipidClass", sig_only = TRUE, label
 ```
 
 `publication = TRUE` removes subtitles and captions; `figure_legend()`
-gives the same information as text.
+gives the same information as text, for enrichment plots, chain plots
+(`"tile_Cer"`, `"trend_length_species_PC"`) and `"structure_sets"`.
 
 ## Style: `lsea_style()`
 
@@ -609,6 +619,7 @@ One style object works in every plot function and in `easyLSEA(style = )`.
 | `title`, `subtitle`, `caption`, `x_lab`, `y_lab` | replace a label; `""` removes it |
 | `legend_position`, `legend_title` | legend |
 | `grid`, `theme` | grid lines; any ggplot2 theme as the base |
+| `wrap_width` | long subtitles and captions are wrapped at this many characters (default 95) |
 
 ```{r, fig.height = 4.2}
 st_brand <- lsea_style(palette = "brand", base_size = 12, grid = FALSE,
@@ -659,8 +670,8 @@ It creates a folder named after the comparison and the date:
 | File | Content |
 |---|---|
 | `tables/lsea_combined.csv` | set results (section 6.4) |
-| `tables/lsea_results_ks.csv`, `lsea_results_fgsea.csv`, `lsea_results_camera.csv` | per-engine tables |
-| `tables/lsea_camera_sensitivity.csv` | cameraPR sensitivity analysis |
+| `tables/lsea_results_ks.csv`, `lsea_results_fgsea.csv`, `lsea_results_camera.csv` | per-engine tables (the camera file only in sample mode) |
+| `tables/lsea_camera_sensitivity.csv` | cameraPR sensitivity analysis (DE-table mode) |
 | `tables/lsea_set_membership.csv` | one row per set member |
 | `tables/lipid_table.csv` | one row per lipid (section 9) |
 | `tables/analysed_lipids.csv` | analysed lipids with annotation |
@@ -673,7 +684,7 @@ It creates a folder named after the comparison and the date:
 | `plots/` | every figure, as PDF and/or PNG |
 | `methods.txt` | Methods paragraph, English and Spanish |
 | `reproduce.R`, `parameters.json`, `sessionInfo.txt` | reproducibility files |
-| `report.html` | summary report (format `"html"`) |
+| `report.html` | report with the summary, QC counts, result tables, main figures and Methods text (format `"html"`) |
 
 # Interpreting results
 
@@ -708,10 +719,10 @@ Limits to keep in mind:
 
 | Message or symptom | Cause and solution |
 |---|---|
-| `Column 'LipidName' not found` | set `lipid_col` (and `fc_col`, `pval_col`) to your column names |
+| `Column 'LipidName' not found in 'data'` | set `lipid_col` (and `fc_col`, `pval_col`) to your column names |
 | `rank_metric = 't' needs a moderated t column` | give `t_col`, or use `rank_metric = "signed_logp"` |
 | `primary_engine = 'fgsea' but that engine does not run` | install fgsea, or set `engine`/`primary_engine` consistently |
-| `No set has at least min_n lipids` | lower `min_n`, or check the annotation in `res$input$data` |
+| `No set has at least min_n = 5 lipids` | lower `min_n`, or check the annotation in `res$input$data` |
 | Many lipids in `qc$removed` as `unannotated` | names not recognised; try `annotator = "lipidAnnotator"` or supply `class_col` |
 | Few lipids chain-analysed | names are sum compositions; use the species level |
 | `No molecular-level chain data for: PC` | same cause; use `level = "species"` |

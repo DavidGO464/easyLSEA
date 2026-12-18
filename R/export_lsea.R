@@ -391,7 +391,8 @@ export_lsea <- function(
              "Install with: install.packages('", pkg, "')", call. = FALSE)
     }
 
-    html_path <- file.path(out_dir, "report.html")
+    html_path <- file.path(normalizePath(out_dir, winslash = "/", mustWork = TRUE),
+                           "report.html")
 
     # Build the report inline (no external .Rmd template needed)
     rmd_content <- .build_report_rmd(result)
@@ -429,76 +430,67 @@ export_lsea <- function(
 
 #' @noRd
 .build_report_rmd <- function(result) {
-
-  meta <- if (inherits(result, "easyLSEA_result")) result$meta else list()
-
-  header <- paste0(
+  paste0(
     '---\n',
-    'title: "easyLSEA Report"\n',
+    'title: "easyLSEA report"\n',
     'date: "', format(Sys.Date(), "%Y-%m-%d"), '"\n',
     'output:\n',
     '  html_document:\n',
     '    toc: true\n',
     '    toc_float: true\n',
-    '    theme: flatly\n',
-    '---\n\n'
-  )
-
-  intro <- paste0(
+    '---\n\n',
     '```{r setup, include=FALSE}\n',
-    'knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)\n',
+    'knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE,\n',
+    '                      fig.width = 8, fig.height = 5, dpi = 96)\n',
+    'r <- result_data\n',
+    'is_res <- inherits(r, "easyLSEA_result")\n',
+    'fmt <- function(d) { for (k in names(d)) if (is.numeric(d[[k]]) && !is.integer(d[[k]]))\n',
+    '  d[[k]] <- formatC(d[[k]], digits = 3, format = "g"); d }\n',
+    'show <- function(p) if (!is.null(p)) print(p)\n',
     '```\n\n',
-    '## Analysis summary\n\n',
-    if (!is.null(meta$case_lbl))
-      paste0('**Comparison:** ', meta$case_lbl, ' vs ', meta$ref_lbl, '\n\n')
-    else '',
-    if (!is.null(meta$date))
-      paste0('**Date:** ', format(meta$date, "%Y-%m-%d %H:%M"), '\n\n')
-    else '',
-    if (!is.null(meta$engine))
-      paste0('**Engine:** ', meta$engine, '\n\n')
-    else ''
-  )
-
-  lsea_section <- '## LSEA results\n\n'
-  lsea_slot    <- if (inherits(result, "easyLSEA_result")) result$lsea
-  else result$lsea
-
-  if (!is.null(lsea_slot$combined) && nrow(lsea_slot$combined) > 0L) {
-    lsea_section <- paste0(
-      lsea_section,
-      '```{r}\n',
-      'cmb <- result_data$lsea$combined\n',
-      'keep <- intersect(c("Level", "Group", "Size", "Direction", "P_primary",\n',
-      '                    "FDR_primary", "Significant", "NES", "DirectionalScore",\n',
-      '                    "Concordance"), names(cmb))\n',
-      'knitr::kable(cmb[, keep], digits = 4, row.names = FALSE)\n',
-      '```\n\n'
-    )
-  }
-
-  chain_section <- ''
-  chains_slot   <- if (inherits(result, "easyLSEA_result")) result$chains
-  else result$chains
-
-  if (!is.null(chains_slot$summary) && nrow(chains_slot$summary) > 0L) {
-    chain_section <- paste0(
-      '## Chain analysis\n\n',
-      '```{r}\n',
-      'knitr::kable(result_data$chains$summary,\n',
-      '             digits = 4, row.names = FALSE)\n',
-      '```\n\n'
-    )
-  }
-
-  session_section <- paste0(
+    '## Summary\n\n',
+    '```{r}\n',
+    'if (is_res) print(r)\n',
+    '```\n\n',
+    '## Quality control\n\n',
+    '```{r}\n',
+    'if (is_res && !is.null(r$qc)) knitr::kable(data.frame(Step = names(r$qc$counts),\n',
+    '  Lipids = as.integer(r$qc$counts)), row.names = FALSE)\n',
+    '```\n\n',
+    '## Lipid set enrichment\n\n',
+    '```{r}\n',
+    'cmb <- r$lsea$combined\n',
+    'keep <- intersect(c("Level", "Group", "Size", "Direction", "P_primary", "FDR_primary",\n',
+    '                    "Significant", "NES", "DirectionalScore", "Concordance"), names(cmb))\n',
+    'if (!is.null(cmb)) knitr::kable(fmt(cmb[, keep]), row.names = FALSE)\n',
+    '```\n\n',
+    '```{r}\n',
+    'if (is_res) { show(r$plots$lsea$bubble_01_Class); show(r$plots$lsea$dist_01_Class) }\n',
+    '```\n\n',
+    '## Chain trends\n\n',
+    '```{r}\n',
+    'tr <- r$chains$trends\n',
+    'if (!is.null(tr) && nrow(tr)) knitr::kable(fmt(tr[order(tr$FDR), ]), row.names = FALSE)\n',
+    '```\n\n',
+    '## Structure-defined sets\n\n',
+    '```{r, fig.height = 6}\n',
+    'st <- if (is_res) r$structure$combined else NULL\n',
+    'if (!is.null(st) && nrow(st)) {\n',
+    '  keep <- intersect(c("Set", "Feature", "Size", "Background_size", "Direction",\n',
+    '                      "P_primary", "FDR_primary", "Significant"), names(st))\n',
+    '  print(knitr::kable(fmt(st[, keep]), row.names = FALSE))\n',
+    '  show(r$plots$structure$structure_sets)\n',
+    '}\n',
+    '```\n\n',
+    '## Methods\n\n',
+    '```{r, results = "asis"}\n',
+    'if (is_res && !is.null(r$meta$params)) cat(methods_text(r))\n',
+    '```\n\n',
     '## Session info\n\n',
     '```{r}\n',
     'sessionInfo()\n',
     '```\n'
   )
-
-  paste0(header, intro, lsea_section, chain_section, session_section)
 }
 
 #' Long-format set membership (one row per set member)

@@ -9,8 +9,10 @@ figure_legend(result, plot, lang = c("en", "es"))
 \arguments{
 \item{result}{An \code{easyLSEA_result}.}
 
-\item{plot}{Name of the plot in \code{result$plots$lsea} (e.g.
-\code{"bubble_01_Class"}, \code{"dist_01_Class"}).}
+\item{plot}{Name of a plot in \code{result$plots}: an enrichment plot
+(\code{"bubble_01_Class"}, \code{"dist_01_Class"}, ...), a chain plot
+(\code{"tile_Cer"}, \code{"trend_length_species_PC"}, ...) or
+\code{"structure_sets"}.}
 
 \item{lang}{\code{"en"} or \code{"es"}.}
 }

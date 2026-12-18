@@ -1005,7 +1005,7 @@ plot_chains <- function(
         size = 3, color = "grey20"
       ) +
       ggplot2::labs(
-        title    = paste0(cls, " -- Chain Distribution"),
+        title    = paste0(cls, ": chain length by unsaturation"),
         subtitle = paste0(
           case_lbl, " vs ", ref_lbl, "  |  n = ", n_lip, " lipids  |  ",
           .method_lbl(ctype), "\n",
@@ -1132,7 +1132,7 @@ plot_chains <- function(
 
     p <- p +
       ggplot2::labs(
-        title    = paste0(cls, " \u2014 Chain Length Trend"),
+        title    = paste0(cls, ": chain length trend"),
         subtitle = paste0(
           case_lbl, " vs ", ref_lbl,
           "  |  n=", n_lip, " lipids / ", n_obs, " chain obs",
@@ -1274,7 +1274,7 @@ plot_chains <- function(
 
     p <- p +
       ggplot2::labs(
-        title    = paste0(cls, " \u2014 Unsaturation Trend"),
+        title    = paste0(cls, ": unsaturation trend"),
         subtitle = paste0(
           case_lbl, " vs ", ref_lbl,
           "  |  n=", n_lip, " lipids / ", n_obs, " chain obs",

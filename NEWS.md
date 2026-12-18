@@ -2,6 +2,23 @@
 
 This release changes results. See "Why results differ from 0.2.1" below.
 
+## Fixes after the manual read-through
+
+* `export_lsea(format = "html")` failed when `dir` was a relative path; the
+  report now also contains the QC counts, the main figures, the chain trends,
+  the structure-defined sets and the Methods text.
+* With `class_col`, a lipid whose class cell is empty keeps the built-in
+  annotation instead of being dropped as unannotated.
+* Sphingoid bases and their phosphates get the same class (`SPB`, `SPBP`)
+  with either annotator.
+* `figure_legend()` covers chain plots and the structure-set plot.
+* Long subtitles and captions are wrapped (`lsea_style(wrap_width = )`);
+  the bubble plot legends no longer run past the panel.
+* Chain plot titles use one format; shorter y-axis label in
+  `compare_chains()`.
+* Spanish text prints correctly when the manual is built in a non-UTF-8
+  locale.
+
 ## New
 
 * `prepare_lipids()`: one logged quality-control step before any test.

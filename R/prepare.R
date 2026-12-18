@@ -31,7 +31,8 @@
 #'   used only if present; set to \code{NULL} to ignore.
 #' @param class_col Optional column with a lipid class assigned upstream
 #'   (e.g. lipidr's \code{Class}). When given, it is used instead of the
-#'   built-in annotator, after the internal-standard and ether checks.
+#'   built-in annotator, after the internal-standard and ether checks. Rows
+#'   where it is empty keep the built-in annotation.
 #' @param istd_col Optional logical column flagging internal standards (e.g.
 #'   lipidr's \code{istd}). If \code{NULL}, a column named \code{istd},
 #'   \code{is_istd} or \code{ISTD} is used when present. Names are always
@@ -159,6 +160,9 @@ prepare_lipids <- function(
     ann$LipidClass[fix] <- paste(ann$LipidClass[fix], "O")
   }
   ann$Class_source <- annotator
+  # One name for sphingoid bases and their phosphates, whichever annotator
+  ann$LipidClass[ann$LipidClass %in% c("So1P", "Sa1P", "S1P", "Sph1P")] <- "SPBP"
+  ann$LipidClass[ann$LipidClass %in% c("So", "Sa", "Sph", "SPH")] <- "SPB"
   if (!is.null(class_col)) {
     user_cls <- trimws(as.character(df[[class_col]]))
     user_cls[user_cls == ""] <- NA
@@ -172,8 +176,9 @@ prepare_lipids <- function(
       for (k in c("LipidCategory_LMAPS", "LipidCategory_functional", "LipidCategory"))
         ann[[k]][no_cat] <- cat_from_cls[[k]]
     }
-    ann$LipidClass   <- ifelse(is.na(user_cls), "Unknown", user_cls)
-    ann$Class_source <- paste0("column '", class_col, "'")
+    # Where the user's column is empty, the built-in annotation is kept
+    ann$Class_source <- ifelse(is.na(user_cls), annotator, paste0("column '", class_col, "'"))
+    ann$LipidClass   <- ifelse(is.na(user_cls), ann$LipidClass, user_cls)
   }
   if (ether == "merge") ann$LipidClass <- sub(" O$", "", ann$LipidClass)
   df <- ann

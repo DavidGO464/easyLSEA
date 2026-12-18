@@ -120,3 +120,16 @@ test_that("lipidr example 1 reproduces the reviewed QC counts", {
   expect_equal(k[["duplicate_measurement"]], 3)
   expect_equal(as.vector(p$qc$class_counts[c("PC", "PC O", "PE", "PE O")]), c(36, 35, 23, 29))
 })
+
+
+test_that("an empty user class keeps the built-in annotation; sphingoid bases share one class", {
+  ex <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
+  a <- prepare_lipids(ex, lipid_col = "Molecule", verbose = FALSE)
+  b <- prepare_lipids(ex, lipid_col = "Molecule", class_col = "Class", verbose = FALSE)
+  cc <- prepare_lipids(ex, lipid_col = "Molecule", annotator = "lipidAnnotator", verbose = FALSE)
+  expect_equal(nrow(b$data), nrow(a$data))
+  expect_equal(nrow(cc$data), nrow(a$data))
+  expect_true("SPBP" %in% a$data$LipidClass)
+  expect_true("SPBP" %in% cc$data$LipidClass)
+  expect_false(any(c("So1P", "Sa1P") %in% cc$data$LipidClass))
+})
