@@ -205,6 +205,18 @@ res$plots$chains$trend_unsat_species_PC
 
 The curve on trend plots is descriptive; the annotation reports the test.
 
+### The lipid table
+
+```{r}
+res$lipid_table                       # one row per lipid
+lipid_table(res, detail = "full")     # adds numeric columns per chain
+```
+
+Each lipid appears once, with its class, linkage, sum composition, every
+fatty acyl chain in its own column (a triacylglycerol has three), the
+double-bond positions when the name gives them, the chain that was analysed
+and, if none, the reason.
+
 ## Structure-defined sets
 
 ```{r}

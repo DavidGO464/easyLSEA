@@ -27,6 +27,11 @@ This release changes results. See "Why results differ from 0.2.1" below.
 * `lsea_style()`: one style (palette, colours, font, size, titles, axis
   labels, legend, theme) accepted by every plot function and by
   `easyLSEA(style = )`. Palettes: default, brand, purple_green, grey.
+* `lipid_table()`: structural summary with one row per lipid: class,
+  linkage, sphingoid base, sum composition, each fatty acyl chain in its
+  own column, double-bond positions when the name gives them, and what the
+  chain analysis did with the lipid. Also in `result$lipid_table` and the
+  exports.
 * `class_col` and `istd_col` to use annotations made upstream.
 * Example data: the two lipidr contrasts in `inst/extdata`.
 
@@ -63,6 +68,10 @@ This release changes results. See "Why results differ from 0.2.1" below.
 * `fdr_thresh` in `plot_chains()` only changed the legend.
 * `rank_metric = "pi_value"` was sign(log2FC) x -log10(p), not Xiao's
   pi-value; it is now called `"signed_logp"` (old name kept as an alias).
+* `annotate_lipid()` did not split chains written with "_"
+  (`TG 16:0_18:1_18:2` was read as 16:0).
+* Cardiolipin (CL), MLCL and BMP were not recognised by the default
+  annotator.
 * `print()` pointed to a table that did not exist; the HTML report failed.
 * `plot_lsea(which =)` listed plots that were not implemented.
 

@@ -155,6 +155,7 @@ export_lsea <- function(
 
     tables <- list(
       lsea_combined            = lsea_slot$combined,
+      lipid_table              = result$lipid_table,
       lsea_results_ks          = lsea_slot$ks,
       lsea_results_fgsea       = lsea_slot$fgsea,
       lsea_results_camera      = lsea_slot$camera,
@@ -229,6 +230,7 @@ export_lsea <- function(
     }
 
     .add_sheet(wb, "LSEA_combined",lsea_slot$combined)
+    .add_sheet(wb, "Lipid_table",  result$lipid_table)
     .add_sheet(wb, "LSEA_KS",      lsea_slot$ks)
     .add_sheet(wb, "LSEA_fgsea",   lsea_slot$fgsea)
     .add_sheet(wb, "LSEA_camera",  lsea_slot$camera)

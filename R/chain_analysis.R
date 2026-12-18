@@ -575,6 +575,9 @@ parse_lipid_chains <- function(
     }
 
     parsed$sn_position <- sn_ev
+    if (all(is.na(parsed$total_cl))) {          # all-chain and single-chain classes
+      parsed$total_cl <- sumc[["cl"]]; parsed$total_cs <- sumc[["cs"]]
+    }
     base_rep           <- data[rep(i, n_rows_out), base_cols, drop = FALSE]
     rownames(base_rep) <- NULL
     rownames(parsed)   <- NULL

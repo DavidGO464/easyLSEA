@@ -165,6 +165,7 @@ set when re-drawing a single plot.}
 An \code{easyLSEA_result}: \code{meta} (resolved parameters,
 package versions, input SHA-256, timestamp), \code{qc} (the
 \code{prepare_lipids()} log), \code{lsea} (\code{run_lsea()} output),
+\code{lipid_table} (one row per lipid, see \code{\link{lipid_table}}),
 \code{chains}, \code{plots} and \code{input} (the analysed table).
 }
 \description{

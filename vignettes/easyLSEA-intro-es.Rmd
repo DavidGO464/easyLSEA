@@ -147,6 +147,18 @@ res$plots$chains$tile_SM
 res$plots$chains$trend_length_Cer
 ```
 
+### La tabla de lípidos
+
+```{r}
+res$lipid_table
+lipid_table(res, detail = "full")
+```
+
+Cada lípido aparece una sola vez, con su clase, tipo de enlace, composición
+total, cada cadena de ácido graso en su propia columna (un triacilglicerol
+tiene tres), las posiciones de los dobles enlaces cuando el nombre las
+indica, la cadena analizada y, si no hubo, el motivo.
+
 ## Conjuntos definidos por estructura
 
 ```{r}

@@ -5,7 +5,7 @@ RES <- easyLSEA(MINIMAL_DATA, engine = "ks", case_lbl = "A", ref_lbl = "B",
 
 test_that("easyLSEA() returns a complete easyLSEA_result", {
   expect_s3_class(RES, "easyLSEA_result")
-  expect_named(RES, c("meta", "qc", "lsea", "chains", "structure", "plots", "input"),
+  expect_named(RES, c("meta", "qc", "lsea", "chains", "lipid_table", "structure", "plots", "input"),
                ignore.order = TRUE)
   expect_equal(RES$meta$case_lbl, "A"); expect_equal(RES$meta$ref_lbl, "B")
   expect_equal(RES$meta$n_lipids, nrow(MINIMAL_DATA))

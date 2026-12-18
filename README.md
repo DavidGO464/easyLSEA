@@ -94,6 +94,7 @@ res <- easyLSEA(d, lipid_col = "Molecule",
 res                         # summary
 res$qc$removed              # what was removed, and why
 res$lsea$combined           # set results
+res$lipid_table             # one row per lipid: class, chains, sum, positions
 res$chains$trends           # chain length / unsaturation trends
 res$structure$combined      # structure-defined sets
 cat(methods_text(res))      # Methods paragraph
@@ -107,6 +108,23 @@ res <- easyLSEA(expr = log2_matrix, samples = sample_sheet,
                 sample_group_col = "Group",
                 case_lbl = "NASH", ref_lbl = "Control")
 ```
+
+## The lipid table
+
+`lipid_table()` gives one row per lipid, for reading, filtering and
+supplementary tables:
+
+| Lipid | Class | Sum | Chain_1 | Chain_2 | Chain_3 | Chain_roles | Double_bond_positions |
+|---|---|---|---|---|---|---|---|
+| TG 16:0_18:1(9Z)_18:2(9Z,12Z) | TG | 52:3 | 16:0 | 18:1 | 18:2 | positions not specified | 18:1(9Z); 18:2(9Z,12Z) |
+| TG 52:2 | TG | 52:2 | | | | | |
+| DG 16:0/18:1 | DG | 34:1 | 16:0 | 18:1 | | sn-1 \| sn-2 | |
+| PC O-16:0/20:4 | PC O | 36:4 | 16:0 | 20:4 | | sn-1 (ether) \| sn-2 | |
+| Cer d18:1/24:1 | Cer | 42:2 | d18:1 | 24:1 | | sphingoid base \| N-acyl | |
+
+It also reports linkage, sphingoid base, how much structure the name gives,
+which chain was analysed and why a lipid was not chain-analysed. The
+one-row-per-chain table used for the statistics is `res$chains$parsed`.
 
 ## Customizing figures
 
@@ -165,6 +183,7 @@ Plots are ordinary ggplot objects, so `+ ggplot2::theme(...)` also works.
 | Enrichment | `run_lsea()`, `plot_lsea()`, `plot_distribution()` |
 | Chains | `parse_lipid_chains()`, `chain_trends()`, `plot_chains()`, `default_chain_config()` |
 | Structure sets | `run_structure_sets()`, `structure_features()`, `plot_structure_sets()` |
+| Lipid summary table | `lipid_table()` |
 | Figure style | `lsea_style()` |
 | Reporting | `methods_text()`, `figure_legend()`, `reproduce_script()`, `export_lsea()` |
 

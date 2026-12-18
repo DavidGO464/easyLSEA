@@ -55,6 +55,7 @@
 #' @return An \code{easyLSEA_result}: \code{meta} (resolved parameters,
 #'   package versions, input SHA-256, timestamp), \code{qc} (the
 #'   \code{prepare_lipids()} log), \code{lsea} (\code{run_lsea()} output),
+#'   \code{lipid_table} (one row per lipid, see \code{\link{lipid_table}}),
 #'   \code{chains}, \code{plots} and \code{input} (the analysed table).
 #'
 #' @examples
@@ -252,10 +253,14 @@ easyLSEA <- function(
     qc = prep$qc,
     lsea = lsea_out,
     chains = chains_out,
+    lipid_table = NULL,
     structure = structure_out,
     plots = plot_list,
     input = list(data = annotated, group_cols = group_cols)
   ), class = "easyLSEA_result")
+  result$lipid_table <- tryCatch(
+    lipid_table(annotated, chains = chains_out, lipid_col = lipid_col),
+    error = function(e) NULL)
   if (verbose) message("Done. ", sum(lsea_out$combined$Significant), " significant set(s). ",
                        "See print(), summary(), methods_text() and export_lsea().")
   if (output == "separate") return(list(lsea = result$lsea, chains = result$chains))
@@ -361,7 +366,7 @@ print.easyLSEA_result <- function(x, ...) {
     if (nrow(top)) cat(paste0("    ", top$Set, " [", top$Feature, "] (", top$Direction, ", FDR = ",
                               formatC(top$FDR_primary, format = "e", digits = 1), ")", collapse = "\n"), "\n")
   }
-  cat("  Tables: x$lsea$combined, x$qc$removed, x$chains$summary\n")
+  cat("  Tables: x$lsea$combined, x$lipid_table, x$qc$removed, x$chains$trends\n")
   invisible(x)
 }
 
