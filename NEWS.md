@@ -1,8 +1,8 @@
-# easyLSEA 0.3.0 (development: 0.2.9000)
+# easyLSEA 0.3.0
 
 This release changes results. See "Why results differ from 0.2.1" below.
 
-## Fixes after the manual read-through
+## Fixes made during review of this release
 
 * `export_lsea(format = "html")` failed when `dir` was a relative path; the
   report now also contains the QC counts, the main figures, the chain trends,

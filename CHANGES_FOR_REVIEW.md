@@ -122,4 +122,4 @@ camera results; that is listed under "Not done".
 * `R CMD check` on macOS and Windows; URL and spelling checks (need network).
 * Novelty of the position-specific approach has not been checked against
   the literature.
-* Version is 0.2.9000; nothing was pushed to GitHub, CRAN or shinyapps.io.
+* Version is 0.3.0; the branch is on GitHub as a draft pull request; nothing was sent to CRAN or shinyapps.io.
