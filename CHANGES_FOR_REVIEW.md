@@ -82,6 +82,7 @@ camera results; that is listed under "Not done".
 | N1 | Sample mode with limma + camera; cameraPR sensitivity | `test-easyLSEA.R`, simulation |
 | New | Structure-defined sets (`run_structure_sets()`) | `test-chains.R`, null simulation |
 | New | `lipid_table()`: one row per lipid (class, linkage, sum, each chain, double-bond positions, analysis status); `annotate_lipid()` "_" fix; CL/MLCL/BMP annotated | `test-lipid-table.R` |
+| New | `compare_chains()`: chosen classes side by side on shared scales | `test-chain-compare.R` |
 | New | `lsea_style()`: shared plot styling (palette, colours, font, labels, legend, theme) | `test-style.R` |
 | New | Ether PC/PS/PG/PI analysed at sn-2; `sn_position` = stated ("/") or assumed ("_") | `test-chains.R` |
 

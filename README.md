@@ -129,6 +129,18 @@ reports linkage, sphingoid base, how much structure the name gives,
 which chain was analysed and why a lipid was not chain-analysed. The
 one-row-per-chain table used for the statistics is `res$chains$parsed`.
 
+## Comparing classes side by side
+
+```r
+compare_chains(res, classes = c("Cer", "SM"))                       # two classes
+compare_chains(res, classes = c("PC", "PC O", "PE", "PE O", "PI"),  # five classes
+               type = "trend_length", level = "species")
+```
+
+The classes you name are drawn as panels of one figure, in your order, on
+the same axes and one colour scale. `type` is `"tile"` (chain length by
+double bonds), `"trend_length"` or `"trend_unsat"`.
+
 ## Customizing figures
 
 Every plot function, and `easyLSEA()` itself, takes a `style`:
@@ -184,7 +196,7 @@ Plots are ordinary ggplot objects, so `+ ggplot2::theme(...)` also works.
 | Full pipeline | `easyLSEA()` |
 | QC and annotation | `prepare_lipids()`, `annotate_lipids()`, `annotate_lipid()` |
 | Enrichment | `run_lsea()`, `plot_lsea()`, `plot_distribution()` |
-| Chains | `parse_lipid_chains()`, `chain_trends()`, `plot_chains()`, `default_chain_config()` |
+| Chains | `parse_lipid_chains()`, `chain_trends()`, `plot_chains()`, `compare_chains()`, `default_chain_config()` |
 | Structure sets | `run_structure_sets()`, `structure_features()`, `plot_structure_sets()` |
 | Lipid summary table | `lipid_table()` |
 | Figure style | `lsea_style()` |

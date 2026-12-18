@@ -205,6 +205,15 @@ res$plots$chains$trend_unsat_species_PC
 
 The curve on trend plots is descriptive; the annotation reports the test.
 
+To compare chosen classes in one figure, on shared axes and one colour
+scale:
+
+```{r}
+compare_chains(res, classes = c("Cer", "SM"))
+compare_chains(res, classes = c("PC", "PC O", "PE", "PE O", "PI"),
+               type = "trend_length", level = "species")
+```
+
 ### The lipid table
 
 ```{r}
