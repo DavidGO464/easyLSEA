@@ -27,6 +27,9 @@ This release changes results. See "Why results differ from 0.2.1" below.
 * `lsea_style()`: one style (palette, colours, font, size, titles, axis
   labels, legend, theme) accepted by every plot function and by
   `easyLSEA(style = )`. Palettes: default, brand, purple_green, grey.
+* User manual in English and Spanish (`vignette("easyLSEA-manual")`,
+  `vignette("easyLSEA-manual-es")`): every feature and every output,
+  with results computed from the example data.
 * `compare_chains()`: chain plots of two or more chosen lipid classes side
   by side, on shared axes and one colour scale (tile, length trend or
   unsaturation trend; molecular or species level).

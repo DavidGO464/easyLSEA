@@ -758,7 +758,7 @@ parse_lipid_chains <- function(
       pval <- res$p.value
       pstr <- if (pval < 0.001) "p < 0.001"
       else paste0("p = ", round(pval, 3L))
-      paste0("Spearman \u03c1 = ", sprintf("%+.2f", rho), ",  ", pstr)
+      paste0("Spearman rho = ", sprintf("%+.2f", rho), ",  ", pstr)
     } else {
       # Weighted linear regression
       df_lm <- data.frame(x = x, y = y, w = weights)
@@ -954,7 +954,7 @@ plot_chains <- function(
     r <- trends_tbl[trends_tbl$LipidClass == cls & trends_tbl$axis == axis, , drop = FALSE]
     if (!nrow(r)) return(NULL)
     unit <- if (axis == "length") "carbon" else "double bond"
-    est <- if (trend_test == "spearman") sprintf("Spearman \u03c1 = %+.2f", r$spearman_rho)
+    est <- if (trend_test == "spearman") sprintf("Spearman rho = %+.2f", r$spearman_rho)
     else sprintf("slope = %+.3f log2FC per %s%s", r$slope, unit,
                  if (!is.na(r$slope_ci_low)) sprintf(" (95%% CI %+.3f to %+.3f)", r$slope_ci_low, r$slope_ci_high) else "")
     paste0(est, ", permutation p = ", formatC(r$perm_pval, digits = 2, format = "g"),

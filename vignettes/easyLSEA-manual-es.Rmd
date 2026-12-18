@@ -1,0 +1,774 @@
+---
+title: "Manual de usuario de easyLSEA"
+author: "David Guardamino Ojeda"
+date: "`r Sys.Date()`"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+vignette: >
+  %\VignetteIndexEntry{Manual de usuario de easyLSEA}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+has_fgsea <- requireNamespace("fgsea", quietly = TRUE)
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7.2,
+                      fig.height = 4.6, dpi = 72, out.width = "100%",
+                      message = FALSE, warning = FALSE)
+options(width = 140)
+```
+
+Este manual cubre todas las funciones de easyLSEA y explica todos sus
+resultados. La introducción breve está en
+`vignette("easyLSEA-intro-es")`. Todos los resultados que aparecen aquí se
+calculan al construir el manual, con los datos de ejemplo incluidos en el
+paquete. Los nombres de funciones, argumentos y columnas están en inglés,
+tal como aparecen en R; las figuras también se generan en inglés.
+
+# Qué hace easyLSEA
+
+easyLSEA analiza una comparación lipidómica (caso frente a referencia) en
+términos de la estructura de los lípidos. Responde cuatro preguntas:
+
+| Pregunta | Paso | Función |
+|---|---|---|
+| ¿Qué lípidos se analizan y cuáles se apartaron? | Control de calidad | `prepare_lipids()` |
+| ¿Qué clases lipídicas cambiaron en conjunto? | Enriquecimiento de conjuntos lipídicos | `run_lsea()` |
+| Dentro de una clase, ¿el cambio depende de la longitud o la insaturación de la cadena? | Análisis de cadenas según la estructura | `parse_lipid_chains()`, `chain_trends()` |
+| ¿Hay subgrupos estructurales que difieren dentro de su grupo? | Conjuntos definidos por estructura | `run_structure_sets()` |
+
+`easyLSEA()` ejecuta los cuatro pasos en una sola llamada. Cada paso es
+también una función independiente, de modo que se puede ejecutar solo la
+parte que se necesite.
+
+# Instalación
+
+```{r, eval = FALSE}
+install.packages("easyLSEA")
+# Motores (recomendado)
+install.packages("BiocManager")
+BiocManager::install(c("fgsea", "limma"))
+```
+
+Sin fgsea, el paquete ejecuta solo el motor de Kolmogorov-Smirnov. Sin
+limma no están disponibles el modo muestras ni el análisis de sensibilidad
+con camera.
+
+```{r}
+library(easyLSEA)
+```
+
+# Datos de entrada
+
+## Una tabla de análisis diferencial (modo tabla)
+
+Una fila por lípido. Solo son obligatorios el nombre del lípido y el log2
+fold change; las demás columnas mejoran el análisis.
+
+| Columna | Nombre por defecto | Argumento | Se usa para |
+|---|---|---|---|
+| Nombre del lípido | `LipidName` | `lipid_col` | anotación, lectura de cadenas |
+| log2 fold change | `logFC` | `fc_col` | tamaños de efecto, gráficos |
+| t moderado | `t` | `t_col` | ordenamiento por defecto |
+| Valor p crudo | `P.Value` | `pval_col` | ordenamiento cuando no hay t |
+| Abundancia media (log2) | `AveExpr` | `aveexpr_col` | elegir entre mediciones repetidas |
+| Valor p ajustado | `adj.P.Val` | `adj_pval_col` | marcar lípidos significativos en los gráficos de cadenas |
+| Clase asignada previamente | ninguno | `class_col` | se usa en lugar del anotador interno |
+| Marca de estándar interno | `istd`, `is_istd`, `ISTD` | `istd_col` | eliminar estándares |
+
+Una tabla de `limma::topTable()` o de `lipidr::de_analysis()` funciona tal
+cual. El fold change debe estar en escala log2.
+
+El ejemplo es el conjunto de datos de suero murino distribuido con el
+paquete lipidr (Mohamed, Molendijk y Hill 2020): dieta alta en grasa
+frente a dieta normal.
+
+```{r}
+d <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
+head(d[, c("Molecule", "Class", "istd", "logFC", "AveExpr", "t", "P.Value", "adj.P.Val")], 4)
+```
+
+## Datos por muestra (modo muestras)
+
+Si dispone de la matriz de abundancias log2 normalizadas (lípidos en
+filas, muestras en columnas) y de una tabla de muestras, entréguelas a
+`easyLSEA()` como `expr` y `samples`. El paquete calcula entonces el
+análisis diferencial con limma y usa `limma::camera` como motor principal.
+Es el modo recomendado, porque camera tiene en cuenta la correlación entre
+lípidos de una misma clase (sección 6.5).
+
+```{r, eval = FALSE}
+res <- easyLSEA(expr = matriz_log2,           # filas = lípidos, nombres de fila = nombres de lípidos
+                samples = tabla_muestras,     # una fila por columna de expr
+                sample_group_col = "Group",   # columna con el grupo
+                sample_id_col = "SampleID",   # opcional: coincide con colnames(expr)
+                covariates = c("Batch"),      # opcional: se añaden al diseño de limma
+                case_lbl = "NASH", ref_lbl = "Control")
+```
+
+## Cómo se leen los nombres de los lípidos
+
+La notación abreviada (Liebisch et al. 2020) indica cuánta estructura se
+midió. easyLSEA usa exactamente esa información y nada más.
+
+| Nombre | Qué indica | Qué puede hacer easyLSEA |
+|---|---|---|
+| `PC 36:4` | composición total | pruebas por clase; análisis de cadenas a nivel de especie |
+| `PC 16:0_20:4` | las dos cadenas, posiciones sn desconocidas | lo anterior, más análisis en sn-2 **suponiendo** que la segunda cadena es sn-2 (se marca) |
+| `PC 16:0/20:4` | cadenas y posiciones sn | lo anterior, con sn-2 indicado |
+| `PC 16:0/20:4(5Z,8Z,11Z,14Z)` | también posiciones de los dobles enlaces | lo anterior; las posiciones se conservan en la tabla de lípidos |
+
+Otras reglas:
+
+- **Lípidos éter.** `PC O-34:1`, `PC(O-34:1)`, `PC P-34:1`, `PC(P-34:1)`,
+  `PC 16:0e/18:1` y `PC 34:1p` son lípidos éter. Forman clases propias
+  (`PC O`, `PE O`, ...).
+- **Estándares internos.** `(d7)`, `-d9`, `13C` e `ISTD` en un nombre
+  indican un estándar. Los prefijos de base esfingoide como `d18:1` no son
+  marcas.
+- **Sufijos de adquisición.** `PE 34:1` y `PE 34:1 NEG` (o `... ID264`)
+  son el mismo lípido medido dos veces.
+- **Cadenas con prefijo C.** `Cer d18:1/C16:0` se lee como
+  `Cer d18:1/16:0`.
+
+# Inicio rápido
+
+```{r run}
+res <- easyLSEA(
+  d, lipid_col = "Molecule",
+  case_lbl = "HighFat_water", ref_lbl = "NormalDiet_water",
+  engine = if (has_fgsea) "both" else "ks",
+  n_perm = 500L, verbose = FALSE)
+res
+```
+
+Cómo leer el resumen impreso:
+
+- **Lipids**: filas de entrada y lípidos que quedan tras el control de
+  calidad.
+- **Primary engine**: la prueba que decide la significancia.
+- **Rank metric**: el estadístico con el que se ordenan los lípidos.
+- **Levels tested / Not re-tested**: un nivel cuyos conjuntos son
+  idénticos a los de otro ya evaluado se omite.
+- **Significant**: conjuntos con FDR del motor principal por debajo del
+  umbral, del más al menos significativo, con el grupo en el que el
+  conjunto es mayor.
+- **Note: exploratory**: aparece siempre que la prueba supone lípidos
+  independientes.
+
+El objeto `res` contiene todo:
+
+| Elemento | Contenido |
+|---|---|
+| `res$meta` | parámetros, versiones, suma de verificación de la entrada, fecha |
+| `res$qc` | registro del control de calidad |
+| `res$input$data` | los lípidos analizados con su anotación |
+| `res$lsea` | resultados del enriquecimiento |
+| `res$chains` | tablas de cadenas y pruebas de tendencia |
+| `res$structure` | conjuntos definidos por estructura |
+| `res$lipid_table` | una fila por lípido: el resumen estructural |
+| `res$plots` | todas las figuras (objetos ggplot) |
+
+# Paso 1. Control de calidad: `prepare_lipids()`
+
+Este paso decide qué lípidos entran al análisis, antes de cualquier
+prueba, y registra cada decisión.
+
+```{r}
+prep <- prepare_lipids(d, lipid_col = "Molecule", verbose = FALSE)
+prep
+```
+
+## Qué hace, en orden
+
+1. Elimina filas con un estadístico o un nombre faltante.
+2. Elimina estándares internos (columna de marca y patrones del nombre).
+3. Anota cada lípido: clase, categoría LIPID MAPS, categoría funcional.
+4. Da a los lípidos éter clases propias (`ether = "separate"`) o los une
+   a la clase diacilo (`ether = "merge"`).
+5. Consolida mediciones repetidas del mismo lípido (`dedup`).
+6. Fusiona variables con estadísticos idénticos (`collapse_identical`).
+7. Elimina las variables que no se pudieron anotar, o las conserva solo
+   como fondo (`keep_unannotated_in_background = TRUE`).
+
+## Resultados
+
+`qc$counts` da el número de filas afectadas por cada paso.
+
+```{r}
+res$qc$counts
+```
+
+| Entrada | Significado |
+|---|---|
+| `input` | filas de la tabla de entrada |
+| `missing_statistic` | filas eliminadas por un valor o nombre faltante |
+| `internal_standard` | estándares eliminados |
+| `duplicate_measurement` | mediciones repetidas consolidadas |
+| `identical_statistics` | filas fusionadas con otra variable |
+| `unannotated` | filas eliminadas porque no se pudo asignar una clase |
+| `analysed` | lípidos que entran a todos los análisis |
+| `ether` | lípidos analizados que son éter |
+
+`qc$removed` lista cada fila eliminada con el motivo.
+
+```{r}
+head(res$qc$removed[, c("name", "reason", "detail")], 8)
+```
+
+`qc$identical` lista las variables fusionadas. `PC(O-38:2)` y `PC(P-38:1)`
+son isobáricos; cuando ambas filas tienen exactamente los mismos
+estadísticos son un solo pico cromatográfico anotado dos veces, y contarlo
+dos veces inflaría el conjunto.
+
+```{r}
+head(res$qc$identical, 4)
+```
+
+## Opciones
+
+| Argumento | Opciones | Efecto |
+|---|---|---|
+| `annotator` | `"internal"` (por defecto), `"lipidAnnotator"` | clasificador interno, o el analizador completo `annotate_lipid()` |
+| `class_col` | nombre de una columna | usar sus propias clases |
+| `istd_col` | nombre de una columna | columna que marca los estándares |
+| `ether` | `"separate"`, `"merge"` | clases éter separadas o unidas |
+| `dedup` | `"max_abundance"`, `"first"`, `"mean"`, `"none"` | qué medición repetida se conserva; nunca se elige por valor p |
+| `collapse_identical` | `TRUE`, `FALSE` | fusionar variables con estadísticos idénticos |
+| `keep_unannotated_in_background` | `FALSE`, `TRUE` | mantener lípidos sin anotar en la lista ordenada (nunca como conjunto) |
+
+# Paso 2. Enriquecimiento de conjuntos lipídicos: `run_lsea()`
+
+## Qué se evalúa
+
+Cada **conjunto** es un grupo de lípidos: una clase lipídica (`PC`, `Cer`,
+...) o una categoría LIPID MAPS (glicerofosfolípidos, esfingolípidos,
+...). La pregunta para cada conjunto es: ¿sus lípidos quedan más arriba o
+más abajo en el ordenamiento que los demás lípidos medidos?
+
+1. Los lípidos se ordenan según una **métrica de ordenamiento**.
+2. Cada conjunto con al menos `min_n` lípidos se evalúa con uno o más
+   **motores**.
+3. Los valores p se ajustan con el método de Benjamini-Hochberg.
+4. El **motor principal** decide qué conjuntos son significativos.
+
+## Motores
+
+| Motor | Qué mide | Cuándo es el principal |
+|---|---|---|
+| fgsea (GSEA preordenado) | si el conjunto se concentra en la parte alta o baja del ordenamiento; da la puntuación de enriquecimiento normalizada (NES) | por defecto en modo tabla |
+| KS (Kolmogorov-Smirnov de dos muestras) | si la distribución de la métrica en el conjunto difiere de la de los demás lípidos | cuando fgsea no está instalado, o a pedido |
+| camera (limma) | si el estadístico medio del conjunto difiere del de los demás, admitiendo correlación entre lípidos | por defecto en modo muestras |
+
+`engine` elige qué motores basados en el ordenamiento se ejecutan
+(`"both"`, `"fgsea"`, `"ks"`). `primary_engine` elige el que decide la
+significancia. Los demás se informan como análisis de sensibilidad. No
+existe la regla "significativo en cualquiera de los motores", porque
+aumenta la tasa de falsos positivos.
+
+## Métrica de ordenamiento
+
+| `rank_metric` | Definición | Uso |
+|---|---|---|
+| `"auto"` | t si existe; si no, log p con signo; si no, log2FC | por defecto |
+| `"t"` | t moderado de limma | recomendado |
+| `"signed_logp"` | signo(log2FC) x -log10(p) | cuando no hay t |
+| `"pi"` | log2FC x -log10(p) (Xiao et al. 2014) | pondera tamaño de efecto y significancia |
+| `"logFC"` | log2 fold change | cuando no hay valores p |
+
+## La tabla de resultados
+
+```{r}
+cmb <- res$lsea$combined
+cols <- intersect(c("Level", "Group", "Size", "Direction", "NES", "FDR_primary",
+                    "Significant", "FDR_KS", "Concordance"), names(cmb))
+print(cmb[, cols], digits = 2, row.names = FALSE)
+```
+
+Todas las columnas de `res$lsea$combined`:
+
+| Columna | Significado |
+|---|---|
+| `Level` | `LipidClass`, `LipidCategory_LMAPS` o `LipidCategory_functional` |
+| `Group` | el conjunto |
+| `Size` | lípidos en el conjunto |
+| `Primary_engine` | motor que decide la significancia |
+| `Direction` | grupo en el que el conjunto es mayor |
+| `P_primary`, `FDR_primary` | valor p y valor p ajustado (BH) del motor principal |
+| `Significant` | `FDR_primary` por debajo de `fdr_thresh` |
+| `ES`, `NES` | puntuación de enriquecimiento de fgsea y su versión normalizada; positiva = mayor en el grupo caso |
+| `fgsea_pval`, `FDR_fgsea`, `log2err` | valor p, FDR y precisión de la estimación del valor p de fgsea |
+| `N_leadingEdge`, `LeadingEdge` | número y nombres de los lípidos que impulsan el resultado de fgsea |
+| `KS_D`, `KS_pval`, `FDR_KS` | estadístico KS (0 a 1), valor p y FDR |
+| `DirectionalScore` | g de Hedges del log2FC, conjunto frente a los demás lípidos: tamaño de efecto estandarizado; alrededor de 0.2 pequeño, 0.5 mediano, 0.8 grande |
+| `DS_perm_pval` | valor p por permutación de ese tamaño de efecto |
+| `Median_log2FC_set`, `Median_log2FC_background`, `Delta_median_log2FC` | mediana del fold change del conjunto, de los demás lípidos y su diferencia |
+| `N_contributing_KS`, `ContributingLipids_KS` | miembros del conjunto en el lado enriquecido de la mayor diferencia KS |
+| `Concordance` | significativo en `Both` (ambos), `fgsea only`, `KS only` o `Neither` (ninguno) |
+| `Small_set` | menos de 10 lípidos: interpretar con cuidado |
+| `Assumes_independent_lipids` | `FALSE` solo cuando camera es el motor principal |
+
+Otros elementos de `res$lsea`: `ks`, `fgsea`, `camera` (tablas por motor),
+`camera_sensitivity`, `sets` (miembros de cada conjunto), `ranks` (la
+lista ordenada), `skipped_levels` y `params`.
+
+## Supuestos
+
+fgsea y KS son pruebas **competitivas** que tratan a los lípidos como
+**independientes**. Los lípidos de una misma clase suelen moverse juntos.
+Cuando eso ocurre, estas pruebas declaran significativas demasiadas
+clases. En una simulación sin diferencias reales (200 lípidos, 11 clases,
+6 frente a 6 muestras, 500 repeticiones), al menos una clase resultó
+significativa en:
+
+| Correlación dentro de la clase | fgsea | KS | camera |
+|---|---|---|---|
+| 0 | 4.6% | 4.0% | 0.0% |
+| 0.2 | 82.6% | 81.8% | 4.2% |
+| 0.5 | 99.2% | 99.4% | 5.2% |
+
+Por lo tanto:
+
+- Los resultados obtenidos de una tabla son **exploratorios**.
+- Con datos por muestra, use el modo muestras: camera mantiene la tasa de
+  error.
+- En modo tabla, `camera_sensitivity` muestra qué conjuntos siguen siendo
+  significativos si se supone que los lípidos están correlacionados
+  (`limma::cameraPR` con correlaciones fijas). Un conjunto que se mantiene
+  con `rho = 0.05` o `0.1` es más robusto.
+
+```{r, eval = requireNamespace("limma", quietly = TRUE)}
+cs <- res$lsea$camera_sensitivity
+cs <- cs[cs$Level == "LipidClass", ]
+wide <- reshape(cs[, c("Group", "rho", "FDR_cameraPR")], idvar = "Group",
+                timevar = "rho", direction = "wide")
+print(wide, digits = 2, row.names = FALSE)
+```
+
+## Opciones
+
+| Argumento | Por defecto | Significado |
+|---|---|---|
+| `fdr_thresh` | 0.05 | umbral para toda decisión de significancia |
+| `p_adjust_scope` | `"level"` | BH dentro de cada nivel, o `"global"` entre niveles |
+| `min_n` | 5 | mínimo de lípidos por conjunto |
+| `ks_stat` | `"rank_metric"` | valores que compara KS; `"logFC"` para el comportamiento de la versión 0.2.1 |
+| `n_perm` | 2000 | permutaciones para `DS_perm_pval` |
+| `fgsea_nperm` | 10000 | muestreo preliminar de fgsea |
+| `skip_identical_levels` | `TRUE` | no volver a evaluar un nivel con conjuntos idénticos |
+| `group_cols` | clase y categorías | cualquier columna de agrupación propia |
+| `seed` | 42 | hace reproducibles los resultados por permutación |
+
+# Paso 3. Análisis de cadenas según la estructura
+
+## La idea
+
+Cada clase lipídica se analiza en la cadena que varía biológicamente en
+esa clase.
+
+| Clases | Cadena analizada | Motivo |
+|---|---|---|
+| PC, PE; éter PC, PE, PS, PG, PI | sn-2 | sitio principal de remodelación de acilos (ciclo de Lands); en los lípidos éter, sn-1 es la cadena éter |
+| SM, Cer, HexCer, GlcCer, Hex2Cer, Hex3Cer | N-acilo | la base esfingoide se conserva |
+| TG, DG, PS, PG, PA, PI, CL | todas las cadenas acilo | no hay una única posición remodelada |
+| LPC, LPE, LPI, LPG, LPA, LPS, CAR, FA, CE | la única cadena | |
+
+`default_chain_config()` devuelve esta tabla como una lista que se puede
+editar y pasar a `parse_lipid_chains(config = )`.
+
+Se analizan dos niveles:
+
+- **molecular**: la tabla anterior. Requiere nombres con cadenas
+  resueltas.
+- **species** (especie): carbonos totales y dobles enlaces totales. Cubre
+  los lípidos nombrados solo por su suma.
+
+## Tablas de cadenas
+
+```{r}
+names(res$chains)
+table(res$chains$summary$status)
+```
+
+| Tabla | Una fila por | Contenido |
+|---|---|---|
+| `summary` | lípido | estado, tipo de cadena, evidencia de posición sn, composición total |
+| `parsed` | cadena analizada | la cadena usada en las estadísticas (un TG tiene tres filas) |
+| `wide` | lípido analizado | cadenas como columnas sn-1 ... sn-4 |
+| `species` | lípido | composición total, para el nivel de especie |
+| `trends` | clase x nivel x eje | pruebas de tendencia |
+
+Valores de `status` en `summary`:
+
+| Estado | Significado |
+|---|---|
+| `parsed` | análisis por posición realizado |
+| `excluded_unresolved` | el nombre da solo la composición total |
+| `excluded_class` | la clase no tiene análisis por posición |
+| `excluded_lyso_unresolved` | una cadena `0:0` en una clase analizada en sn-2 |
+| `excluded_rank_*` | por debajo del rango de confianza de identificación (`min_rank`) |
+
+`sn_position` es `"stated"` (indicada) para nombres escritos con "/" y
+`"assumed"` (supuesta) para nombres escritos con "_" en clases analizadas
+en sn-2.
+
+## Pruebas de tendencia: `chain_trends()`
+
+```{r}
+tr <- res$chains$trends
+print(tr[order(tr$FDR), c("LipidClass", "level", "chain_type", "axis", "n_lipids",
+                          "spearman_rho", "perm_pval", "slope", "FDR")][1:8, ],
+      digits = 2, row.names = FALSE)
+```
+
+| Columna | Significado |
+|---|---|
+| `LipidClass`, `level`, `chain_type` | clase; molecular o especie; sn2, nacyl, single, long_format (todas las cadenas) o total |
+| `axis` | `length` (carbonos) o `unsaturation` (dobles enlaces) |
+| `n_lipids`, `n_chain_obs` | lípidos y observaciones de cadena utilizados |
+| `x_min`, `x_max` | intervalo de longitud de cadena o de dobles enlaces |
+| `spearman_rho` | correlación de rangos entre el valor de la cadena y el log2FC; positiva = las cadenas más largas o más insaturadas son relativamente mayores en el grupo caso |
+| `perm_pval` | valor p por permutación; los fold changes se permutan entre lípidos manteniendo juntas las cadenas de cada lípido, de modo que un TG cuenta una sola vez |
+| `slope`, `slope_ci_low`, `slope_ci_high` | cambio en el log2FC por carbono o por doble enlace; intervalo de confianza cuando cada lípido tiene una sola cadena analizada |
+| `FDR` | BH sobre todas las pruebas de tendencia |
+
+Una tendencia no indica que la clase haya cambiado en conjunto. Indica que
+el cambio difiere a lo largo de la cadena. Una clase puede no cambiar en
+promedio y aun así mostrar una tendencia marcada.
+
+## Gráficos de cadenas: `plot_chains()`
+
+`res$plots$chains` contiene tres gráficos por clase y nivel:
+
+| Nombre | Gráfico |
+|---|---|
+| `tile_<clase>` | longitud de cadena (y) por dobles enlaces (x); color = log2FC medio; texto = lípidos en la celda y, con `*`, lípidos significativos |
+| `trend_length_<clase>` | log2FC frente a la longitud de cadena |
+| `trend_unsat_<clase>` | log2FC frente a los dobles enlaces |
+| `tile_species_<clase>`, ... | lo mismo a nivel de especie |
+
+```{r, fig.height = 4.4}
+res$plots$chains$tile_Cer
+```
+
+```{r, fig.height = 4.4}
+res$plots$chains$trend_length_Cer
+```
+
+En los gráficos de tendencia cada punto es una cadena de un lípido,
+coloreada según la significancia del propio lípido. La curva es un resumen
+descriptivo (media ponderada por posición); la anotación informa la prueba
+de `chain_trends()`.
+
+Opciones de `plot_chains()`:
+
+| Argumento | Significado |
+|---|---|
+| `level` | `"molecular"` o `"species"` |
+| `smooth_method`, `smooth_span`, `smooth_se` | loess o recta, suavidad, banda de confianza |
+| `smooth_weighted` | ponderar la curva por abundancia |
+| `show_points` | mostrar las cadenas individuales |
+| `tile_label` | `"both"`, `"n"`, `"sig"`, `"none"` |
+| `tile_weight` | `"none"` o `"abundance"` para la media de la celda |
+| `trend_test` | anotar rho de Spearman, la pendiente o nada |
+| `fdr_thresh`, `adj_pval_col`, `lfc_cutoff` | qué lípidos se marcan como significativos |
+| `min_n_tile`, `min_n_trend` | mínimo de lípidos para generar un gráfico |
+
+## Comparar clases lado a lado: `compare_chains()`
+
+Indique las clases que desea, en el orden que desee. Todos los paneles
+comparten los ejes y la escala de color.
+
+```{r, fig.width = 8.5, fig.height = 4.4}
+compare_chains(res, classes = c("Cer", "SM"))
+```
+
+```{r, fig.width = 11, fig.height = 4}
+compare_chains(res, classes = c("PC", "PC O", "PE", "PE O", "PI"),
+               type = "trend_length", level = "species")
+```
+
+`type` es `"tile"`, `"trend_length"` o `"trend_unsat"`. El título de cada
+panel indica la cadena mostrada y el número de lípidos.
+
+# Paso 4. Conjuntos definidos por estructura: `run_structure_sets()`
+
+Estos conjuntos se definen por la estructura y se evalúan **dentro de su
+grupo**, con los mismos motores que las pruebas por clase.
+
+| Característica | Grupo | Conjuntos |
+|---|---|---|
+| Tipo de enlace | glicerofosfolípidos | diacilo; alquil éter (O-); plasmalógeno (P-); éter no resuelto |
+| Base esfingoide | esfingolípidos | d18:0, d18:1, d18:2, ... |
+| Insaturación de la cadena analizada | cada clase | saturada, monoinsaturada, poliinsaturada |
+| Longitud de la cadena analizada | cada clase | <C14, C14-C20, >=C21 |
+
+Por ejemplo, "PC: polyunsaturated" compara las PC con una cadena sn-2
+poliinsaturada frente a las demás PC con cadena sn-2 resuelta. El
+resultado no depende de si la clase PC cambió en conjunto.
+
+```{r}
+st <- res$structure$combined
+print(head(st[, c("Parent", "Feature", "Group", "Size", "Background_size",
+                  "Direction", "FDR_primary", "Significant")], 8),
+      digits = 2, row.names = FALSE)
+```
+
+| Columna | Significado |
+|---|---|
+| `Parent` | grupo dentro del cual se evalúa el conjunto |
+| `Feature` | característica estructural y cadena a la que se refiere |
+| `Group`, `Set` | el conjunto, solo y con su grupo |
+| `Size`, `Background_size` | lípidos en el conjunto y demás lípidos del grupo |
+| demás columnas | como en los resultados por clase; el FDR es BH sobre todos los conjuntos definidos por estructura |
+
+Un conjunto necesita al menos `min_n` lípidos y al menos `min_n` lípidos
+más en su grupo. `res$structure$features` da las características
+estructurales de cada lípido.
+
+```{r, fig.height = 5.5}
+res$plots$structure$structure_sets
+```
+
+# La tabla de lípidos: `lipid_table()`
+
+Una fila por lípido, para leer, filtrar y usar como tabla suplementaria.
+
+```{r}
+lt <- res$lipid_table
+pick <- match(c("Cer", "PC O", "PG", "PC", "LPC"), lt$LipidClass)
+print(lt[pick, c("Lipid", "LipidClass", "Linkage", "Sum_composition",
+                 "Chain_1", "Chain_2", "Chain_roles", "Analysed_chain")],
+      row.names = FALSE)
+```
+
+| Columna | Significado |
+|---|---|
+| `Lipid`, `LipidClass`, `LipidCategory` | nombre, clase, categoría LIPID MAPS |
+| `Linkage` | acilo (éster), alquil éter (O-), plasmalógeno (P-) o éter no resuelto |
+| `Sphingoid_base` | en esfingolípidos, p. ej. d18:1 |
+| `Total_carbons`, `Total_double_bonds`, `Sum_composition` | suma de todas las cadenas; en la notación P- se cuenta el enlace vinil-éter |
+| `N_chains` | cadenas que resuelve el nombre; 0 si el nombre da solo la suma |
+| `Chain_1` ... `Chain_4` | cada cadena, p. ej. `18:1` |
+| `Chain_1_carbons`, `Chain_1_double_bonds`, ... | carbonos y dobles enlaces de cada cadena |
+| `Chain_roles` | qué son las cadenas: sn-1, sn-2; base esfingoide, N-acilo; o posiciones no especificadas |
+| `Double_bond_positions` | posiciones cuando el nombre las indica, p. ej. `18:1(9Z)` |
+| `Structure_level` | composición total; cadenas sin posiciones; cadenas con posiciones; posiciones de dobles enlaces |
+| `Analysed_chain` | la cadena que entró al análisis por posición |
+| `Chain_analysis` | en qué análisis entró el lípido, o por qué no |
+| `logFC`, `t`, `P.Value`, `adj.P.Val`, `AveExpr` | los estadísticos |
+
+`lipid_table(res, detail = "compact")` muestra las cadenas solo como
+texto; `detail = "full"` añade las posiciones de los dobles enlaces de
+cada cadena.
+
+# Figuras
+
+## Gráficos del enriquecimiento
+
+```{r}
+names(res$plots$lsea)
+```
+
+| Nombre | Gráfico | Cómo leerlo |
+|---|---|---|
+| `bubble_<nivel>` | motor principal | x = efecto; tamaño = lípidos; relleno = significativo, vacío = no |
+| `bubble_ks_<nivel>`, `bubble_fgsea_<nivel>` | un motor | lo mismo, para ese motor |
+| `bubble_combined_<nivel>` | concordancia | la forma indica qué motores declaran significativo al conjunto |
+| `barplot_<nivel>` | efecto por conjunto | barras de color = significativo, según la dirección |
+| `running_sum_<nivel>_<conjunto>` | suma acumulada de GSEA | la curva sube donde se concentran los miembros del conjunto en el ordenamiento |
+| `dist_<nivel>` | log2FC de cada lípido por conjunto | cajas ordenadas por mediana; borde negro grueso = significativo |
+| `dist_sig_<nivel>` | lo mismo, solo conjuntos significativos | |
+
+Los niveles son `01_Class`, `02_LMAPS` y `03_Functional`.
+
+```{r, fig.height = 4.2}
+res$plots$lsea$bubble_01_Class
+```
+
+```{r, fig.height = 5}
+res$plots$lsea$dist_01_Class
+```
+
+```{r, eval = has_fgsea, fig.height = 3.8}
+rs <- grep("^running_sum", names(res$plots$lsea), value = TRUE)
+res$plots$lsea[[rs[1]]]
+```
+
+Para volver a dibujar un gráfico con otros ajustes:
+
+```{r, eval = FALSE}
+plot_lsea(res$lsea, which = "bubble", bubble_label = c("FDR", "n"), publication = TRUE)
+plot_lsea(res$lsea, which = "running_sum", running_sum_sets = c("Cer", "PC O"))
+plot_distribution(res$input$data, res$lsea, "LipidClass", sig_only = TRUE, label_angle = 90)
+```
+
+`publication = TRUE` quita subtítulos y notas al pie; `figure_legend()`
+entrega la misma información como texto.
+
+## Estilo: `lsea_style()`
+
+Un mismo objeto de estilo sirve en todas las funciones de gráficos y en
+`easyLSEA(style = )`.
+
+| Argumento | Significado |
+|---|---|
+| `palette` | `"default"`, `"brand"`, `"purple_green"`, `"grey"` |
+| `low`, `mid`, `high` | colores para menor, sin cambio y mayor en el grupo caso |
+| `sig_point`, `ns_point`, `curve` | puntos y curva de los gráficos de tendencia |
+| `concordance` | colores de Both, fgsea only, KS only, Neither |
+| `font_family`, `base_size` | fuente y tamaño |
+| `title`, `subtitle`, `caption`, `x_lab`, `y_lab` | reemplazan un texto; `""` lo quita |
+| `legend_position`, `legend_title` | leyenda |
+| `grid`, `theme` | líneas de cuadrícula; cualquier tema de ggplot2 como base |
+
+```{r, fig.height = 4.2}
+st_brand <- lsea_style(palette = "brand", base_size = 12, grid = FALSE,
+                       title = "Clases lipídicas, dieta alta en grasa")
+plot_lsea(res$lsea, which = "bubble", style = st_brand, publication = TRUE)[[1]]
+```
+
+Todos los gráficos son objetos ggplot, por lo que también funcionan
+`+ ggplot2::theme(...)` y `ggplot2::ggsave()`.
+
+# Reporte y exportación
+
+## Texto de métodos y leyendas de figuras
+
+```{r}
+cat(strsplit(methods_text(res, lang = "es"), "\n\n")[[1]][1])
+```
+
+`methods_text(res)` da la versión en inglés. El texto se redacta a partir
+de los parámetros realmente usados y termina con las referencias que se
+deben citar.
+
+```{r}
+figure_legend(res, "bubble_01_Class", lang = "es")
+```
+
+## Reproducir un análisis
+
+`reproduce_script()` escribe un script de R independiente con los
+parámetros exactos. Comprueba que el archivo de entrada sea el que se
+analizó originalmente (SHA-256) y vuelve a generar las tablas.
+
+```{r, eval = FALSE}
+reproduce_script(res, data_path = "input_data.csv", file = "reproduce.R")
+```
+
+`res$meta` guarda los parámetros (`$params`), las versiones de los
+paquetes (`$versions`), la suma de verificación de la entrada
+(`$input_sha256`) y la fecha.
+
+## Exportar: `export_lsea()`
+
+```{r, eval = FALSE}
+export_lsea(res, dir = "resultados", format = c("csv", "excel", "pdf", "png", "html"))
+```
+
+Crea una carpeta con el nombre de la comparación y la fecha:
+
+| Archivo | Contenido |
+|---|---|
+| `tables/lsea_combined.csv` | resultados por conjunto (sección 6.4) |
+| `tables/lsea_results_ks.csv`, `lsea_results_fgsea.csv`, `lsea_results_camera.csv` | tablas por motor |
+| `tables/lsea_camera_sensitivity.csv` | análisis de sensibilidad con cameraPR |
+| `tables/lsea_set_membership.csv` | una fila por miembro de cada conjunto |
+| `tables/lipid_table.csv` | una fila por lípido (sección 9) |
+| `tables/analysed_lipids.csv` | lípidos analizados con su anotación |
+| `tables/qc_removed.csv`, `qc_identical_statistics.csv` | registro del control de calidad |
+| `tables/chain_results.csv` | estado de cada lípido en el análisis de cadenas |
+| `tables/chain_parsed.csv`, `chain_wide.csv` | tablas de cadenas |
+| `tables/chain_trends.csv` | pruebas de tendencia |
+| `tables/structure_sets.csv` | conjuntos definidos por estructura |
+| `results.xlsx` | las mismas tablas como hojas, más una hoja de metadatos |
+| `plots/` | todas las figuras, en PDF y/o PNG |
+| `methods.txt` | párrafo de métodos, en inglés y español |
+| `reproduce.R`, `parameters.json`, `sessionInfo.txt` | archivos de reproducibilidad |
+| `report.html` | informe resumen (formato `"html"`) |
+
+# Cómo interpretar los resultados
+
+1. **Empiece por el registro de control de calidad.** Verifique que las
+   filas eliminadas sean las esperadas y que los recuentos por clase
+   tengan sentido.
+2. **Lea el resultado principal.** `Significant`, `Direction` y el efecto
+   (`NES` o `DirectionalScore`). Trate con cuidado los conjuntos con
+   `Small_set = TRUE`.
+3. **Compruebe la robustez.** La `Concordance` entre motores y, en modo
+   tabla, la tabla de sensibilidad con camera. Con datos por muestra, use
+   el modo muestras.
+4. **Mire dentro de las clases significativas.** El gráfico de
+   distribución muestra si se mueven todos los lípidos o solo algunos; el
+   *leading edge* los nombra.
+5. **Después, la estructura.** Las tendencias de cadena y los conjuntos
+   definidos por estructura indican si el cambio depende de la longitud de
+   cadena, la insaturación, el tipo de enlace o la base esfingoide.
+6. **Reporte** con `methods_text()` e incluya `qc_removed.csv` y
+   `lipid_table.csv` como tablas suplementarias.
+
+Límites que conviene tener presentes:
+
+- Las pruebas son competitivas: un resultado depende de qué lípidos se
+  midieron.
+- Los resultados en modo tabla suponen lípidos independientes y son
+  exploratorios.
+- El análisis de cadenas es tan detallado como lo sean los nombres. En
+  los nombres con "_" la posición sn-2 es un supuesto.
+- En las clases analizadas en todas sus cadenas (TG, DG), cada cadena
+  lleva el fold change del lípido completo. Un aumento en 20:4 significa
+  que aumentaron los TG que contienen 20:4.
+- Los pesos basados en abundancia reflejan la eficiencia de ionización
+  además de la cantidad.
+
+# Solución de problemas
+
+| Mensaje o síntoma | Causa y solución |
+|---|---|
+| `Column 'LipidName' not found` | indique en `lipid_col` (y `fc_col`, `pval_col`) los nombres de sus columnas |
+| `rank_metric = 't' needs a moderated t column` | indique `t_col`, o use `rank_metric = "signed_logp"` |
+| `primary_engine = 'fgsea' but that engine does not run` | instale fgsea, o haga coherentes `engine` y `primary_engine` |
+| `No set has at least min_n lipids` | reduzca `min_n`, o revise la anotación en `res$input$data` |
+| Muchos lípidos en `qc$removed` como `unannotated` | nombres no reconocidos; pruebe `annotator = "lipidAnnotator"` o entregue `class_col` |
+| Pocos lípidos con análisis de cadenas | los nombres son composiciones totales; use el nivel de especie |
+| `No molecular-level chain data for: PC` | la misma causa; use `level = "species"` |
+| Siguen apareciendo estándares internos | no llevan marca en el nombre; entregue `istd_col` |
+| Los resultados difieren de la versión 0.2.1 | vea `NEWS.md`; se eliminan estándares y duplicados, los lípidos éter van aparte y un solo motor decide |
+
+# Referencia de funciones
+
+| Función | Propósito |
+|---|---|
+| `easyLSEA()` | flujo completo |
+| `prepare_lipids()` | control de calidad y anotación |
+| `annotate_lipids()`, `annotate_lipid()` | solo anotación |
+| `run_lsea()` | enriquecimiento de conjuntos |
+| `plot_lsea()`, `plot_distribution()` | figuras del enriquecimiento |
+| `parse_lipid_chains()`, `default_chain_config()` | lectura de cadenas |
+| `chain_trends()` | pruebas de tendencia de cadenas |
+| `plot_chains()`, `compare_chains()` | figuras de cadenas |
+| `run_structure_sets()`, `structure_features()`, `plot_structure_sets()` | conjuntos definidos por estructura |
+| `lipid_table()` | resumen con una fila por lípido |
+| `lsea_style()` | estilo de las figuras |
+| `methods_text()`, `figure_legend()`, `reproduce_script()` | reporte |
+| `export_lsea()` | archivos en disco |
+
+# Referencias
+
+- Benjamini Y, Hochberg Y (1995) J R Stat Soc B 57:289-300.
+- Gatti DM, et al. (2010) BMC Genomics 11:574.
+- Korotkevich G, et al. (2021) bioRxiv. doi:10.1101/060012
+- Liebisch G, et al. (2020) J Lipid Res 61:1539-1555.
+- Mohamed A, Molendijk J, Hill MM (2020) J Proteome Res 19:2890-2897.
+- Phipson B, Smyth GK (2010) Stat Appl Genet Mol Biol 9:39.
+- Subramanian A, et al. (2005) PNAS 102:15545-15550.
+- Wu D, Smyth GK (2012) Nucleic Acids Res 40:e133.
+- Xiao Y, et al. (2014) Bioinformatics 30:801-807.
+
+```{r}
+sessionInfo()
+```

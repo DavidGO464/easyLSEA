@@ -189,6 +189,15 @@ Plots are ordinary ggplot objects, so `+ ggplot2::theme(...)` also works.
 - **Annotation.** Results depend on the names your software reports. The
   parsing log (`res$chains$summary`) shows how every lipid was read.
 
+## Documentation
+
+- **User manual** (every feature and every output explained, with worked
+  results): `vignette("easyLSEA-manual")` in English,
+  `vignette("easyLSEA-manual-es")` in Spanish.
+- Short introduction: `vignette("easyLSEA-intro")`,
+  `vignette("easyLSEA-intro-es")`.
+- Function help: `?easyLSEA`, `?run_lsea`, `?lipid_table`, ...
+
 ## Functions
 
 | Step | Function |

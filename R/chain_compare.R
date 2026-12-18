@@ -137,7 +137,7 @@ compare_chains <- function(
       tr <- tr[tr$level == level & tr$axis == axis, , drop = FALSE]
       m <- match(classes, tr$LipidClass)
       ann$ann <- ifelse(is.na(m), "trend not tested (too few lipids or positions)",
-                        sprintf("\u03c1 = %+.2f, FDR = %s", tr$spearman_rho[m],
+                        sprintf("rho = %+.2f, FDR = %s", tr$spearman_rho[m],
                                 formatC(tr$FDR[m], digits = 2, format = "g")))
     }
     p <- ggplot2::ggplot(df, ggplot2::aes(x, y)) +
@@ -160,7 +160,7 @@ compare_chains <- function(
       ggplot2::facet_wrap(~panel, ncol = ncol, scales = scales) +
       ggplot2::labs(
         title = paste0("log2 fold change by chain ", axis, ", by lipid class"),
-        subtitle = paste0(cmp, "  |  line: linear fit  |  \u03c1 and FDR: lipid-level permutation test"),
+        subtitle = paste0(cmp, "  |  line: linear fit  |  rho and FDR: lipid-level permutation test"),
         x = if (axis == "length") paste0(what, " length (carbons)") else paste0(what, " unsaturation (double bonds)"),
         y = paste0("log2 fold change (", cmp, ")"))
     if (!has_sig) p <- p + ggplot2::guides(colour = "none")
