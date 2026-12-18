@@ -62,7 +62,7 @@
 #' f <- system.file("extdata", "lipidr_example1.csv", package = "easyLSEA")
 #' d <- read.csv(f)
 #' res <- easyLSEA(d, lipid_col = "Molecule", case_lbl = "HighFat_water",
-#'                 ref_lbl = "NormalDiet_water", engine = "ks", n_perm = 200L,
+#'                 ref_lbl = "NormalDiet_water", engine = "ks", n_perm = 50L,
 #'                 run_chains = FALSE, plots = FALSE, verbose = FALSE)
 #' res
 #'
