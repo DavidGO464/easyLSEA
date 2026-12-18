@@ -72,7 +72,7 @@ test_that("full detail adds numeric chain columns; result objects carry the tabl
   expect_equal(c(r$Chain_3_carbons, r$Chain_3_double_bonds), c(18L, 2L))
   expect_equal(r$Chain_3_db_positions, "9Z,12Z"); expect_false("logFC" %in% names(f))
   cp <- lipid_table(prepare_lipids(d, verbose = FALSE), detail = "compact")
-  expect_false(any(grepl("_carbons$|_double_bonds$", names(cp))))
+  expect_false(any(grepl("^Chain_[1-4]_", names(cp))))
   expect_equal(nrow(lipid_table(d)), length(NM))        # plain data.frame input
   ex <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
   res <- easyLSEA(ex, lipid_col = "Molecule", engine = "ks", n_perm = 20L, plots = FALSE, verbose = FALSE)
