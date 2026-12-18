@@ -24,7 +24,8 @@ plot_chains(
   tile_weight = c("none", "abundance"),
   sig_col = NULL,
   adj_pval_col = "adj.P.Val",
-  lfc_cutoff = 0
+  lfc_cutoff = 0,
+  style = NULL
 )
 }
 \arguments{
@@ -110,6 +111,9 @@ By default significance is computed from \code{adj_pval_col} and
 
 \item{lfc_cutoff}{Optional minimum absolute log2FC for a lipid to be
 marked significant. Default 0.}
+
+\item{style}{A style from \code{\link{lsea_style}}: colours, font, labels,
+legend.}
 }
 \value{
 Named list of \code{ggplot} objects with elements

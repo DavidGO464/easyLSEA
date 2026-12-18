@@ -160,6 +160,20 @@ esfingolípidos, e insaturación y longitud de la cadena analizada dentro de
 cada clase (por ejemplo, "PC con cadena sn-2 poliinsaturada" frente a las
 demás PC).
 
+## Personalizar las figuras
+
+```{r}
+st <- lsea_style(palette = "brand", font_family = "Arial", base_size = 12,
+                 legend_position = "bottom")
+res <- easyLSEA(d, lipid_col = "Molecule", style = st)
+plot_lsea(res$lsea, which = "bubble",
+          style = lsea_style(title = "Clases lipídicas", x_lab = "NES"))
+```
+
+`lsea_style()` define la paleta o colores individuales, la fuente, el tamaño,
+los títulos, las etiquetas de los ejes, la posición de la leyenda y el tema
+base para todas las funciones de gráficos.
+
 ## Reporte y exportación
 
 ```{r}

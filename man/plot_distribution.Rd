@@ -16,7 +16,8 @@ plot_distribution(
   sig_only = FALSE,
   label_angle = 0,
   publication = FALSE,
-  base_size = 11
+  base_size = NULL,
+  style = NULL
 )
 }
 \arguments{
@@ -41,7 +42,9 @@ plot_distribution(
 
 \item{publication}{Drop subtitle and caption.}
 
-\item{base_size}{Base font size.}
+\item{base_size}{Base font size (shortcut for \code{lsea_style(base_size = )}).}
+
+\item{style}{A style from \code{\link{lsea_style}}: colours, font, labels, legend.}
 }
 \value{
 A \code{ggplot} object, or \code{NULL}.

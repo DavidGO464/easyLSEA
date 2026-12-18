@@ -276,9 +276,12 @@ run_structure_sets <- function(data, chains = NULL, lipid_col = "LipidName",
 #' @param structure_result Output of \code{\link{run_structure_sets}}.
 #' @param publication Drop the subtitle.
 #' @param base_size Base font size.
+#' @param style A style from \code{\link{lsea_style}}.
 #' @return A \code{ggplot}, or \code{NULL} when there are no sets.
 #' @export
-plot_structure_sets <- function(structure_result, publication = FALSE, base_size = 11) {
+plot_structure_sets <- function(structure_result, publication = FALSE, base_size = NULL,
+                                style = NULL) {
+  st <- .resolve_style(style, base_size)
   d <- structure_result$combined
   if (is.null(d) || !nrow(d)) return(NULL)
   pr <- structure_result$params
@@ -296,7 +299,7 @@ plot_structure_sets <- function(structure_result, publication = FALSE, base_size
                                      colour = ifelse(Significant, "sig", "ns")),
                         shape = 21, stroke = 0.7) +
     ggplot2::facet_grid(panel ~ ., scales = "free_y", space = "free_y") +
-    ggplot2::scale_fill_gradient2(low = .DIV_LOW, mid = .DIV_MID, high = .DIV_HIGH,
+    ggplot2::scale_fill_gradient2(low = st$low, mid = st$mid, high = st$high,
                                   midpoint = 0, limits = c(-lim, lim), na.value = "white",
                                   name = "Effect\n(significant)") +
     ggplot2::scale_colour_manual(values = c(sig = "black", ns = "grey55"),
@@ -307,8 +310,8 @@ plot_structure_sets <- function(structure_result, publication = FALSE, base_size
                   subtitle = if (!publication) paste0(
                     "Each set versus the other lipids of its parent group \u00b7 ",
                     pr$primary_engine, ", BH across all structure sets")) +
-    .theme_pub(base_size) +
+    .theme_pub(st) +
     ggplot2::theme(strip.text.y = ggplot2::element_text(angle = 0))
   attr(p, "n_sets") <- nrow(d)
-  p
+  .finish_plot(p, st)
 }

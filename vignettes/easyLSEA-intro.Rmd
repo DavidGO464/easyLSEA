@@ -237,6 +237,19 @@ plot_lsea(res$lsea, which = "bubble", publication = TRUE)
 Filled symbols are significant, open symbols are not. Colour scales are
 colour-blind safe.
 
+### Customizing figures
+
+```{r}
+st <- lsea_style(palette = "brand", font_family = "Arial", base_size = 12,
+                 legend_position = "bottom")
+res <- easyLSEA(d, lipid_col = "Molecule", style = st)
+plot_lsea(res$lsea, which = "bubble",
+          style = lsea_style(title = "Lipid classes", x_lab = "NES"))
+```
+
+`lsea_style()` sets the palette or individual colours, font, size, titles,
+axis labels, legend position and base theme for every plot function.
+
 ## Reporting and export
 
 ```{r}

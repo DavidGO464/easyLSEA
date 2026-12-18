@@ -43,6 +43,9 @@
 #'   design (e.g. batch, sex).
 #' @param plots Build ggplot2 objects.
 #' @param bubble_label Statistics printed beside bubbles.
+#' @param style A plot style from \code{\link{lsea_style}}, applied to every
+#'   plot (colours, font, legend). Per-plot titles and axis labels are better
+#'   set when re-drawing a single plot.
 #' @param output \code{"combined"} (an \code{easyLSEA_result}) or
 #'   \code{"separate"} (list of \code{lsea} and \code{chains}).
 #' @param n_perm,fgsea_nperm See \code{\link{run_lsea}}.
@@ -101,6 +104,7 @@ easyLSEA <- function(
     camera_sensitivity = c(0, 0.01, 0.05, 0.1),
     plots          = TRUE,
     bubble_label   = c("FDR", "DS", "NES", "n"),
+    style          = NULL,
     output         = c("combined", "separate"),
     seed           = 42L,
     verbose        = TRUE
@@ -198,20 +202,20 @@ easyLSEA <- function(
   plot_list <- NULL
   if (plots) {
     if (verbose) message("[4/4] Plots...")
-    plot_list <- list(lsea = plot_lsea(lsea_out, bubble_label = bubble_label))
+    plot_list <- list(lsea = plot_lsea(lsea_out, bubble_label = bubble_label, style = style))
     for (gcol in names(lsea_out$sets)) {
       k <- .level_key(gcol)
       plot_list$lsea[[paste0("dist_", k)]] <- plot_distribution(
-        annotated, lsea_out, gcol, fc_col = fc_col)
+        annotated, lsea_out, gcol, fc_col = fc_col, style = style)
       plot_list$lsea[[paste0("dist_sig_", k)]] <- plot_distribution(
-        annotated, lsea_out, gcol, fc_col = fc_col, sig_only = TRUE)
+        annotated, lsea_out, gcol, fc_col = fc_col, sig_only = TRUE, style = style)
     }
     plot_list$lsea <- Filter(Negate(is.null), plot_list$lsea)
     if (!is.null(chains_out)) {
       cp <- function(lv) tryCatch(
         suppressWarnings(suppressMessages(plot_chains(
           chains_out, case_lbl = case_lbl, ref_lbl = ref_lbl,
-          fdr_thresh = fdr_thresh, level = lv))),
+          fdr_thresh = fdr_thresh, level = lv, style = style))),
         error = function(e) {
           warning("Chain plots (", lv, ") failed: ", conditionMessage(e), call. = FALSE); NULL
         })
@@ -219,11 +223,11 @@ easyLSEA <- function(
                             if (nrow(chains_out$species)) cp("species"))
     }
     if (!is.null(structure_out) && nrow(structure_out$combined))
-      plot_list$structure <- list(structure_sets = plot_structure_sets(structure_out))
+      plot_list$structure <- list(structure_sets = plot_structure_sets(structure_out, style = style))
   }
 
   # -- 5. Result ------------------------------------------------------------------------
-  params$data <- NULL; params$expr <- NULL; params$samples <- NULL
+  params$data <- NULL; params$expr <- NULL; params$samples <- NULL; params$style <- NULL
   params[c("engine", "rank_metric", "ks_stat", "p_adjust_scope", "annotator",
            "ether", "dedup", "output")] <-
     list(engine, rank_metric, ks_stat, p_adjust_scope, annotator, ether, dedup, output)

@@ -14,7 +14,8 @@ plot_lsea(
   bubble_label = c("FDR", "DS", "NES", "n"),
   running_sum_sets = NULL,
   publication = FALSE,
-  base_size = 11
+  base_size = NULL,
+  style = NULL
 )
 }
 \arguments{
@@ -40,7 +41,9 @@ first level, at most 12.}
 \item{publication}{Logical. Drop subtitles and captions (their content is
 available from \code{\link{figure_legend}}).}
 
-\item{base_size}{Base font size.}
+\item{base_size}{Base font size (shortcut for \code{lsea_style(base_size = )}).}
+
+\item{style}{A style from \code{\link{lsea_style}}: colours, font, labels, legend.}
 }
 \value{
 Named list of \code{ggplot} objects.

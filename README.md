@@ -108,6 +108,26 @@ res <- easyLSEA(expr = log2_matrix, samples = sample_sheet,
                 case_lbl = "NASH", ref_lbl = "Control")
 ```
 
+## Customizing figures
+
+Every plot function, and `easyLSEA()` itself, takes a `style`:
+
+```r
+st <- lsea_style(palette = "brand",          # or "default", "purple_green", "grey"
+                 high = "#C0392B",           # override any colour
+                 font_family = "Arial", base_size = 12,
+                 legend_position = "bottom", grid = FALSE)
+
+res <- easyLSEA(d, lipid_col = "Molecule", style = st)       # all plots
+plot_lsea(res$lsea, which = "bubble",                        # one plot, own labels
+          style = lsea_style(title = "Lipid classes", x_lab = "NES"),
+          publication = TRUE)
+plot_chains(res$chains, smooth_method = "lm", show_points = TRUE,
+            tile_label = "n", style = st)
+```
+
+Plots are ordinary ggplot objects, so `+ ggplot2::theme(...)` also works.
+
 ## Statistical notes and limitations
 
 - **Competitive tests.** Each set is compared with the other measured
@@ -145,6 +165,7 @@ res <- easyLSEA(expr = log2_matrix, samples = sample_sheet,
 | Enrichment | `run_lsea()`, `plot_lsea()`, `plot_distribution()` |
 | Chains | `parse_lipid_chains()`, `chain_trends()`, `plot_chains()`, `default_chain_config()` |
 | Structure sets | `run_structure_sets()`, `structure_features()`, `plot_structure_sets()` |
+| Figure style | `lsea_style()` |
 | Reporting | `methods_text()`, `figure_legend()`, `reproduce_script()`, `export_lsea()` |
 
 ## Example data

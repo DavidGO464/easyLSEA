@@ -697,14 +697,14 @@ parse_lipid_chains <- function(
 # -- Plot helpers (internal) ---------------------------------------------------
 
 #' @noRd
-.theme_chain <- function(base_size = 12) {
-  ggplot2::theme_bw(base_size = base_size) +
+.theme_chain <- function(st = lsea_style(base_size = 12)) {
+  .theme_pub(st) +
     ggplot2::theme(
       strip.background = ggplot2::element_rect(fill = "#2C3E50"),
       strip.text       = ggplot2::element_text(color = "white", face = "bold"),
       panel.grid       = ggplot2::element_blank(),
-      plot.title       = ggplot2::element_text(face = "bold", size = base_size + 1L),
-      plot.subtitle    = ggplot2::element_text(size = base_size - 2L, color = "grey40"),
+      plot.title       = ggplot2::element_text(face = "bold", size = st$base_size + 1, hjust = 0),
+      plot.subtitle    = ggplot2::element_text(size = st$base_size - 2, color = "grey40", hjust = 0),
       legend.position  = "right"
     )
 }
@@ -840,6 +840,8 @@ parse_lipid_chains <- function(
 #' @param adj_pval_col Adjusted p-value column used to colour lipids.
 #' @param lfc_cutoff Optional minimum absolute log2FC for a lipid to be
 #'   marked significant. Default 0.
+#' @param style A style from \code{\link{lsea_style}}: colours, font, labels,
+#'   legend.
 #' @param tile_label Character(1). What to display inside each tile cell:
 #'   \code{"both"} (default) shows total and significant lipid counts;
 #'   \code{"n"} shows only the total; \code{"sig"} shows only significant;
@@ -876,8 +878,10 @@ plot_chains <- function(
     tile_weight         = c("none", "abundance"),
     sig_col             = NULL,
     adj_pval_col        = "adj.P.Val",
-    lfc_cutoff          = 0
+    lfc_cutoff          = 0,
+    style               = NULL
 ) {
+  st <- .resolve_style(style %||% lsea_style(base_size = 12))
   level       <- match.arg(level)
   tile_weight <- match.arg(tile_weight)
 
@@ -986,7 +990,7 @@ plot_chains <- function(
     p <- ggplot2::ggplot(tile, ggplot2::aes(cs_f, cl_f, fill = mean_logFC)) +
       ggplot2::geom_tile(color = "white", linewidth = 0.4) +
       ggplot2::scale_fill_gradient2(
-        midpoint = 0, low = "#2166AC", mid = "white", high = "#E63946",
+        midpoint = 0, low = st$low, mid = "white", high = st$high,
         name = if (tile_weight == "abundance") "abundance-\nweighted\nmean log2FC" else "mean\nlog2FC"
       ) +
       ggplot2::geom_text(
@@ -1010,7 +1014,7 @@ plot_chains <- function(
         x = .axis_lbl(ctype, "cs"),
         y = .axis_lbl(ctype, "cl")
       ) +
-      .theme_chain()
+      .theme_chain(st)
 
     plots[[paste0("tile_", name_tag, cls)]] <- p
   }
@@ -1082,8 +1086,8 @@ plot_chains <- function(
       ) +
         ggplot2::scale_color_manual(
           values = c(
-            setNames("#E63946", paste0("FDR < ", fdr_thresh)),
-            NS = "grey55"
+            setNames(st$sig_point, paste0("FDR < ", fdr_thresh)),
+            NS = st$ns_point
           ),
           name   = "Lipid",
           labels = c(setNames(sig_criterion, paste0("FDR < ", fdr_thresh)),
@@ -1096,7 +1100,7 @@ plot_chains <- function(
     smooth_args <- list(
       method    = smooth_method,
       se        = smooth_se,
-      color     = "#2C3E50",
+      color     = st$curve,
       fill      = "grey70",
       alpha     = 0.18,
       linewidth = 0.9
@@ -1140,7 +1144,7 @@ plot_chains <- function(
         x = .axis_lbl(ctype, "cl"),
         y = paste0("log2 fold change (", case_lbl, " vs ", ref_lbl, ")")
       ) +
-      .theme_chain() +
+      .theme_chain(st) +
       ggplot2::theme(legend.position = "bottom") +
       {
         x_vals <- df_pts$analysis_chain_cl
@@ -1225,8 +1229,8 @@ plot_chains <- function(
       ) +
         ggplot2::scale_color_manual(
           values = c(
-            setNames("#E63946", paste0("FDR < ", fdr_thresh)),
-            NS = "grey55"
+            setNames(st$sig_point, paste0("FDR < ", fdr_thresh)),
+            NS = st$ns_point
           ),
           name   = "Lipid",
           labels = c(setNames(sig_criterion, paste0("FDR < ", fdr_thresh)),
@@ -1238,7 +1242,7 @@ plot_chains <- function(
     smooth_args <- list(
       method    = smooth_method,
       se        = smooth_se,
-      color     = "#2C3E50",
+      color     = st$curve,
       fill      = "grey70",
       alpha     = 0.18,
       linewidth = 0.9
@@ -1282,7 +1286,7 @@ plot_chains <- function(
         x = .axis_lbl(ctype, "cs"),
         y = paste0("log2 fold change (", case_lbl, " vs ", ref_lbl, ")")
       ) +
-      .theme_chain() +
+      .theme_chain(st) +
       ggplot2::theme(legend.position = "bottom") +
       {
         x_vals <- df_pts$analysis_chain_cs
@@ -1307,5 +1311,5 @@ plot_chains <- function(
   }
 
   message("Generated ", length(plots), " chain analysis plot(s).")
-  plots
+  lapply(plots, .finish_plot, st = st)
 }

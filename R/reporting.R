@@ -206,7 +206,7 @@ figure_legend <- function(result, plot, lang = c("en", "es")) {
 reproduce_script <- function(result, data_path = "input.csv", file = NULL) {
   stopifnot(inherits(result, "easyLSEA_result"))
   p <- result$meta$params
-  drop <- c("plots", "verbose", "output", "data", "expr", "samples",
+  drop <- c("plots", "verbose", "output", "data", "expr", "samples", "style",
             "primary_engine_used", "rank_metric_used", "sample_mode")
   args <- p[setdiff(names(p), drop)]
   args$primary_engine <- result$meta$primary_engine

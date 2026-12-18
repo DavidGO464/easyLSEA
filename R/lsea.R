@@ -5,11 +5,6 @@ utils::globalVariables(c(".data", "label", "sig_label", "n_lip_pos", "w",
                          "y_lbl", "Group", "N_group", "DirectionalScore", "NES",
                          "fill_val", "effect", "sig_lab", "conc"))
 
-# Okabe-Ito colours for concordance categories; diverging scale for effects
-.PAL_CONC <- c("Both" = "#D55E00", "fgsea only" = "#CC79A7",
-               "KS only" = "#0072B2", "Neither" = "grey60")
-.DIV_LOW  <- "#2166AC"; .DIV_MID <- "grey95"; .DIV_HIGH <- "#B2182B"
-
 .level_key <- function(lvl) {
   k <- c(LipidClass = "01_Class", LipidCategory_LMAPS = "02_LMAPS",
          LipidCategory_functional = "03_Functional")
@@ -21,18 +16,6 @@ utils::globalVariables(c(".data", "label", "sig_label", "n_lip_pos", "w",
   if (lvl %in% names(k)) k[[lvl]] else lvl
 }
 .fmt_p <- function(p) ifelse(is.na(p), "NA", formatC(p, format = "e", digits = 1))
-
-.theme_pub <- function(base_size = 11) {
-  ggplot2::theme_bw(base_size = base_size) +
-    ggplot2::theme(
-      plot.title       = ggplot2::element_text(face = "bold", size = base_size + 1, hjust = 0.5),
-      plot.subtitle    = ggplot2::element_text(size = base_size - 2, hjust = 0.5, colour = "grey35"),
-      plot.caption     = ggplot2::element_text(size = base_size - 3, colour = "grey35", hjust = 0),
-      axis.text        = ggplot2::element_text(size = max(8, base_size - 2), colour = "grey15"),
-      panel.grid.minor = ggplot2::element_blank(),
-      legend.title     = ggplot2::element_text(size = base_size - 2, face = "bold"),
-      legend.text      = ggplot2::element_text(size = base_size - 3))
-}
 
 #' Effect column and label for an engine
 #' @noRd
@@ -68,7 +51,8 @@ utils::globalVariables(c(".data", "label", "sig_label", "n_lip_pos", "w",
 #'   first level, at most 12.
 #' @param publication Logical. Drop subtitles and captions (their content is
 #'   available from \code{\link{figure_legend}}).
-#' @param base_size Base font size.
+#' @param base_size Base font size (shortcut for \code{lsea_style(base_size = )}).
+#' @param style A style from \code{\link{lsea_style}}: colours, font, labels, legend.
 #' @return Named list of \code{ggplot} objects.
 #' @importFrom ggplot2 ggplot aes geom_point geom_col geom_hline labs theme_bw theme element_text element_blank
 #' @export
@@ -82,8 +66,10 @@ plot_lsea <- function(
     bubble_label = c("FDR", "DS", "NES", "n"),
     running_sum_sets = NULL,
     publication  = FALSE,
-    base_size    = 11
+    base_size    = NULL,
+    style        = NULL
 ) {
+  st <- .resolve_style(style, base_size)
   which <- match.arg(which, several.ok = TRUE)
   bubble_label <- match.arg(bubble_label, several.ok = TRUE)
   pr <- lsea_result$params
@@ -122,8 +108,8 @@ plot_lsea <- function(
                                        colour = ifelse(sig, "sig", "ns")),
                           shape = 21, stroke = 0.7) +
       ggplot2::geom_text(ggplot2::aes(label = label), hjust = 0, nudge_x = 0.06 * max(rng, 0.5),
-                         size = base_size / 3.6, colour = "grey20") +
-      ggplot2::scale_fill_gradient2(low = .DIV_LOW, mid = .DIV_MID, high = .DIV_HIGH,
+                         size = st$base_size / 3.6, family = st$font_family, colour = "grey20") +
+      ggplot2::scale_fill_gradient2(low = st$low, mid = st$mid, high = st$high,
                                     midpoint = 0, limits = c(-lim, lim), na.value = "white",
                                     name = "Effect\n(significant\nsets)") +
       ggplot2::scale_colour_manual(values = c(sig = "black", ns = "grey55"),
@@ -137,7 +123,7 @@ plot_lsea <- function(
                     subtitle = if (!publication) paste0(cmp, " \u00b7 ", .level_name(lvl),
                       " \u00b7 filled = FDR < ", fdr_thresh, " (", ef$name, ", BH)",
                       if (engine != "camera") " \u00b7 exploratory: assumes independent lipids" else "")) +
-      .theme_pub(base_size)
+      .theme_pub(st)
     attr(p, "n_sets") <- nrow(df)
     p
   }
@@ -158,7 +144,7 @@ plot_lsea <- function(
     if ("bubble_combined" %in% which && "Concordance" %in% names(d)) {
       ef <- .engine_effect(d, prim); d$effect <- ef$x
       d <- d[order(d$effect), ]; d$Group <- factor(d$Group, levels = d$Group)
-      d$conc <- factor(d$Concordance, levels = names(.PAL_CONC))
+      d$conc <- factor(d$Concordance, levels = names(st$concordance))
       plots[[paste0("bubble_combined_", k)]] <-
         ggplot2::ggplot(d, ggplot2::aes(effect, Group)) +
         ggplot2::geom_vline(xintercept = 0, linetype = "dashed", colour = "grey60") +
@@ -167,13 +153,13 @@ plot_lsea <- function(
         ggplot2::scale_shape_manual(values = c(Both = 21, `fgsea only` = 24,
                                                `KS only` = 22, Neither = 21),
                                     drop = FALSE, name = paste0("Significant\n(FDR < ", fdr_thresh, ")")) +
-        ggplot2::scale_fill_manual(values = c(.PAL_CONC[1:3], Neither = "white"),
+        ggplot2::scale_fill_manual(values = c(st$concordance[1:3], Neither = "white"),
                                    drop = FALSE, name = paste0("Significant\n(FDR < ", fdr_thresh, ")")) +
         ggplot2::scale_size_continuous(range = c(2.5, 9), name = "Lipids") +
         ggplot2::labs(title = paste0("KS and fgsea concordance \u00b7 ", k), x = ef$lab, y = NULL,
                       subtitle = if (!publication) paste0(cmp, " \u00b7 significance in the primary engine (",
                                                           prim, ") decides the result")) +
-        .theme_pub(base_size)
+        .theme_pub(st)
     }
     if ("barplot" %in% which) {
       ef <- .engine_effect(d, prim); d$effect <- ef$x
@@ -181,7 +167,7 @@ plot_lsea <- function(
       d$Group <- factor(d$Group, levels = d$Group)
       d$sig_lab <- ifelse(d$Significant, ifelse(d$effect > 0, paste0("up in ", case_lbl),
                                                 paste0("up in ", ref_lbl)), "not significant")
-      pal <- stats::setNames(c(.DIV_HIGH, .DIV_LOW, "grey80"),
+      pal <- stats::setNames(c(st$high, st$low, "grey80"),
                              c(paste0("up in ", case_lbl), paste0("up in ", ref_lbl), "not significant"))
       plots[[paste0("barplot_", k)]] <- ggplot2::ggplot(d, ggplot2::aes(effect, Group, fill = sig_lab)) +
         ggplot2::geom_col(colour = "grey30", linewidth = 0.2, width = 0.7) +
@@ -189,7 +175,7 @@ plot_lsea <- function(
         ggplot2::scale_fill_manual(values = pal, name = paste0(prim, " FDR < ", fdr_thresh)) +
         ggplot2::labs(title = paste0("Lipid set enrichment \u00b7 ", k), x = ef$lab, y = NULL,
                       subtitle = if (!publication) cmp) +
-        .theme_pub(base_size)
+        .theme_pub(st)
     }
   }
 
@@ -215,11 +201,11 @@ plot_lsea <- function(
                       subtitle = if (!publication) paste0(cmp, " \u00b7 ", ann) else ann,
                       x = paste0("Rank (", pr$rank_metric %||% "rank metric", ", high = up in ", case_lbl, ")"),
                       y = "Running enrichment score") +
-        .theme_pub(base_size)
+        .theme_pub(st)
       plots[[paste0("running_sum_", .level_key(lv), "_", make.names(g))]] <- p
     }
   }
-  plots
+  lapply(plots, .finish_plot, st = st)
 }
 
 #' Distribution of log2 fold changes per lipid set
@@ -239,7 +225,8 @@ plot_lsea <- function(
 #' @param sig_only Show significant sets only.
 #' @param label_angle Angle of the FDR labels (0 or 90).
 #' @param publication Drop subtitle and caption.
-#' @param base_size Base font size.
+#' @param base_size Base font size (shortcut for \code{lsea_style(base_size = )}).
+#' @param style A style from \code{\link{lsea_style}}: colours, font, labels, legend.
 #' @return A \code{ggplot} object, or \code{NULL}.
 #' @importFrom ggplot2 ggplot aes geom_hline geom_boxplot geom_jitter geom_label scale_color_manual coord_cartesian labs theme_bw theme element_text element_blank unit
 #' @importFrom stats median IQR quantile
@@ -248,8 +235,10 @@ plot_lsea <- function(
 plot_distribution <- function(
     data, lsea_result, group_col, fc_col = "logFC",
     case_lbl = NULL, ref_lbl = NULL, fdr_thresh = NULL, min_n = NULL,
-    sig_only = FALSE, label_angle = 0, publication = FALSE, base_size = 11
+    sig_only = FALSE, label_angle = 0, publication = FALSE, base_size = NULL,
+    style = NULL
 ) {
+  st <- .resolve_style(style, base_size)
   pr <- lsea_result$params
   fdr_thresh <- fdr_thresh %||% pr$fdr_thresh %||% 0.05
   case_lbl <- case_lbl %||% pr$case_lbl %||% "Case"
@@ -284,7 +273,8 @@ plot_distribution <- function(
     lab$Group <- factor(lab$Group, levels = set_order)
     lab$y_lbl <- yr[2] + span * 0.08
   }
-  pal <- if (has_conc) .PAL_CONC else c(Significant = "#D55E00", `Not significant` = "grey60")
+  pal <- if (has_conc) st$concordance else
+    c(Significant = unname(st$concordance[["Both"]]), `Not significant` = unname(st$concordance[["Neither"]]))
   p <- ggplot2::ggplot(pdf_, ggplot2::aes(Group, .data[[fc_col]])) +
     ggplot2::geom_hline(yintercept = 0, linetype = "dashed", colour = "grey45", linewidth = 0.4) +
     ggplot2::geom_boxplot(ggplot2::aes(linewidth = Significant, colour = Significant),
@@ -300,17 +290,17 @@ plot_distribution <- function(
                                                       prim, " FDR < ", fdr_thresh),
                   caption = if (!publication && has_conc)
                     "Point colour: significance in KS and fgsea (Both, fgsea only, KS only, Neither)" else NULL) +
-    .theme_pub(base_size) +
+    .theme_pub(st) +
     ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 90, vjust = 0.5, hjust = 1),
                    legend.position = "bottom")
   if (nrow(lab))
     p <- p + ggplot2::geom_label(data = lab, ggplot2::aes(x = Group, y = y_lbl, label = label),
                                  inherit.aes = FALSE, angle = label_angle, vjust = 0,
                                  hjust = if (label_angle == 90) 0 else 0.5,
-                                 size = base_size / 4.2, linewidth = 0.15, fill = "white")
+                                 size = st$base_size / 4.2, family = st$font_family, linewidth = 0.15, fill = "white")
   attr(p, "n_sets") <- length(set_order)
   attr(p, "sig_only") <- sig_only
-  p
+  .finish_plot(p, st)
 }
 
 #' Jittered points layer with a colour scale (separate scale from the boxes)

@@ -24,6 +24,9 @@ This release changes results. See "Why results differ from 0.2.1" below.
   `reproduce_script()`.
 * New plots: primary-engine bubble, combined concordance bubble, effect
   barplot, running-sum plot.
+* `lsea_style()`: one style (palette, colours, font, size, titles, axis
+  labels, legend, theme) accepted by every plot function and by
+  `easyLSEA(style = )`. Palettes: default, brand, purple_green, grey.
 * `class_col` and `istd_col` to use annotations made upstream.
 * Example data: the two lipidr contrasts in `inst/extdata`.
 

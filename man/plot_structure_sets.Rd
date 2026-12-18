@@ -4,7 +4,12 @@
 \alias{plot_structure_sets}
 \title{Plot structure-defined set results}
 \usage{
-plot_structure_sets(structure_result, publication = FALSE, base_size = 11)
+plot_structure_sets(
+  structure_result,
+  publication = FALSE,
+  base_size = NULL,
+  style = NULL
+)
 }
 \arguments{
 \item{structure_result}{Output of \code{\link{run_structure_sets}}.}
@@ -12,6 +17,8 @@ plot_structure_sets(structure_result, publication = FALSE, base_size = 11)
 \item{publication}{Drop the subtitle.}
 
 \item{base_size}{Base font size.}
+
+\item{style}{A style from \code{\link{lsea_style}}.}
 }
 \value{
 A \code{ggplot}, or \code{NULL} when there are no sets.

@@ -42,6 +42,7 @@ easyLSEA(
   camera_sensitivity = c(0, 0.01, 0.05, 0.1),
   plots = TRUE,
   bubble_label = c("FDR", "DS", "NES", "n"),
+  style = NULL,
   output = c("combined", "separate"),
   seed = 42L,
   verbose = TRUE
@@ -148,6 +149,10 @@ sensitivity analysis on the moderated t (DE-table mode; needs
 \item{plots}{Build ggplot2 objects.}
 
 \item{bubble_label}{Statistics printed beside bubbles.}
+
+\item{style}{A plot style from \code{\link{lsea_style}}, applied to every
+plot (colours, font, legend). Per-plot titles and axis labels are better
+set when re-drawing a single plot.}
 
 \item{output}{\code{"combined"} (an \code{easyLSEA_result}) or
 \code{"separate"} (list of \code{lsea} and \code{chains}).}
