@@ -407,6 +407,7 @@ Valores de `status` en `summary`:
 |---|---|
 | `parsed` | análisis por posición realizado |
 | `excluded_unresolved` | el nombre da solo la composición total |
+| `excluded_total_notation_unresolved_PI` | lo mismo, para PI nombrado por su suma (p. ej. `PI 38:4`) |
 | `excluded_class` | la clase no tiene análisis por posición |
 | `excluded_lyso_unresolved` | una cadena `0:0` en una clase analizada en sn-2 |
 | `excluded_rank_*` | por debajo del rango de confianza de identificación (`min_rank`) |
