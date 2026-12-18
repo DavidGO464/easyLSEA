@@ -171,7 +171,9 @@ test_that("long subtitles are wrapped, and the chain configuration is passed as 
 test_that("PDF export works with every device, including the fallback when cairo is missing", {
   d <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
   r <- easyLSEA(d, lipid_col = "Molecule", engine = "ks", n_perm = 20L, verbose = FALSE)
-  for (b in c("pdf", if (capabilities("cairo")) "cairo")) {
+  # capabilities("cairo") is TRUE on macOS even when cairo cannot be loaded
+  # (no XQuartz), so each device is tried for real before it is forced
+  for (b in c("pdf", if (.device_works("cairo")) "cairo", if (.device_works("quartz")) "quartz")) {
     withr::local_options(easyLSEA.pdf_device = b)
     out <- tempfile()
     files <- expect_no_warning(export_lsea(r, dir = out, format = "pdf", verbose = FALSE))
