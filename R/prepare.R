@@ -51,7 +51,7 @@
 #' @param collapse_identical Logical. Collapse features whose statistics are
 #'   identical (log2FC and at least one of p-value, t or average abundance).
 #' @param acquisition_suffixes Regular expressions removed from names before
-#'   duplicates are detected. Default: polarity tags and " ID<number>".
+#'   duplicates are detected. Default: polarity tags and \code{" ID"} followed by a number.
 #' @param keep_unannotated_in_background Logical. Keep unannotated features in
 #'   the ranked list (never as a set). Default \code{FALSE}.
 #' @param verbose Logical. Print a short QC summary.

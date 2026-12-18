@@ -62,7 +62,7 @@ only with \code{rank_metric = "logFC"} or \code{"t"});
 identical (log2FC and at least one of p-value, t or average abundance).}
 
 \item{acquisition_suffixes}{Regular expressions removed from names before
-duplicates are detected. Default: polarity tags and " ID\if{html}{\out{<number>}}".}
+duplicates are detected. Default: polarity tags and \code{" ID"} followed by a number.}
 
 \item{keep_unannotated_in_background}{Logical. Keep unannotated features in
 the ranked list (never as a set). Default \code{FALSE}.}
