@@ -12,212 +12,162 @@
 
 <!-- badges: end -->
 
-**easyLSEA** is an R package for biology-aware **Lipid Set Enrichment
-Analysis (LSEA)** designed for untargeted lipidomics data. It provides a
-dual-engine framework (Kolmogorov-Smirnov + fgsea) for testing whether
-lipid classes, LIPID MAPS categories, and functional categories are
-coordinately shifted between experimental groups, alongside a dedicated
-fatty acid chain analysis module.
+**easyLSEA** is an R package for structure-aware **Lipid Set Enrichment
+Analysis (LSEA)** of lipidomics data. It tests lipid sets defined by the
+LIPID MAPS hierarchy, and analyses fatty acyl chains at the position that
+varies biologically in each lipid class.
 
 ---
 
-## Key features
+## What it does
 
-- **Dual-engine enrichment** -- KS-based LSEA and fgsea run in parallel;
-  a Convergence column flags sets significant in both.
-- **Biology-aware annotation** -- hierarchical prefix matching covering
-  all major lipid classes (GPL, SL, GL, FA, ST, acylcarnitines, oxylipins,
-  bile acids), validated against real VLDL lipidomics data.
-- **Chain analysis** -- class-aware parsing of sn-2 (PC, PE, PE O),
-  N-acyl (SM, Cer, HexCer, GlcCer, Hex2Cer, Hex3Cer), long-format
-  (TG, DG, PI, PS, PG, PA, CL), and single-chain (LPC, LPE, LPI, LPG,
-  LPA, LPS, CAR, FFA, CE) species with tile and trend plots. Classes
-  without resolved chain annotations fall back to class-level LSEA
-  automatically.
-- **Transparent parsing** -- a per-lipid summary table reports the parsing
-  status of every species, making it easy to audit which lipids entered
-  chain analysis and why others were excluded.
-- **Three analysis levels** -- LipidClass, LipidCategory_LMAPS, and
-  LipidCategory_functional tested simultaneously.
-- **Flexible export** -- CSV tables, multi-sheet Excel workbook, PDF/PNG
-  plots, and a standalone HTML report via a single `export_lsea()` call.
-- **Reproducible** -- `withr::with_seed()` for RNG isolation; all
-  parameters exposed as arguments with documented defaults.
+1. **Quality control** (`prepare_lipids()`). Removes internal standards,
+   collapses repeated measurements, merges features that are one peak
+   annotated twice, separates ether from diacyl lipids, and logs every
+   decision.
+2. **Lipid set enrichment** (`run_lsea()`). Lipid class and LIPID MAPS
+   category, with one pre-specified primary engine: fgsea for a
+   differential-analysis table, `limma::camera` when sample-level data are
+   supplied. A two-sample KS test is reported as a sensitivity analysis.
+3. **Structure-aware chain analysis** (`parse_lipid_chains()`,
+   `chain_trends()`, `plot_chains()`).
 
----
+   | Classes | Chain analysed | Why |
+   |---|---|---|
+   | PC, PE, ether PC/PE/PS/PG/PI | sn-2 | main site of acyl remodelling; in ether lipids sn-1 is the ether chain |
+   | SM, Cer, HexCer, GlcCer, Hex2Cer, Hex3Cer | N-acyl | the sphingoid base is conserved |
+   | TG, DG, PS, PG, PA, PI, CL | every acyl chain | no single remodelled position |
+   | LPC, LPE, LPI, LPG, LPA, LPS, CAR, FA, CE | the single chain | |
+
+   Trends of log2FC with chain length and unsaturation are tested per class
+   with the lipid as the unit. Lipids whose names give only a sum
+   composition are analysed at species level.
+4. **Structure-defined sets** (`run_structure_sets()`). Linkage (diacyl,
+   alkyl ether, plasmalogen), sphingoid base, and the unsaturation and
+   length of the analysed chain, each tested within its parent group (for
+   example, PC with a polyunsaturated sn-2 chain versus other PC).
+5. **Reporting**. `methods_text()` and `figure_legend()` in English and
+   Spanish, `reproduce_script()`, and `export_lsea()` (CSV, Excel, PDF, PNG,
+   HTML).
+
+## Lipid names and what they allow
+
+Shorthand notation (Liebisch et al. 2020) encodes how much of the structure
+was measured. easyLSEA uses it as follows:
+
+| Name | Meaning | Analysis |
+|---|---|---|
+| `PC 16:0/20:4` | chains and sn-positions known | sn-2 = 20:4 |
+| `PC 16:0_20:4` | chains known, sn-positions not | second chain taken as sn-2, flagged `sn_position = "assumed"` in the tables and on the plots |
+| `PC 36:4` | sum composition only | species-level analysis only |
+
+Many tools write "_" for chains ordered by convention, and some write "/"
+loosely. Check how your software orders chains before interpreting sn-2
+results from "_" names.
+
+Other naming rules:
+
+- `PC O-`, `PC(O-…)`, `PC P-`, `PC(P-…)`, `16:0e`, `18:1p` are ether lipids
+  and form the classes `PC O`, `PE O`, … (`ether = "merge"` pools them).
+- `PC(O-38:2)` and `PC(P-38:1)` are isobaric. If both rows have identical
+  statistics they are one peak and are merged into one feature.
+- `(d7)`, `-d9`, `13C`, `ISTD` mark internal standards. `d18:1` does not.
+- `PE 34:1` and `PE 34:1 NEG` are the same lipid measured twice; the more
+  abundant row is kept.
 
 ## Installation
 
 ```r
-# Install from GitHub
-# install.packages("remotes")
-remotes::install_github("DavidGO464/easyLSEA")
+install.packages("easyLSEA")                       # CRAN release
+# remotes::install_github("DavidGO464/easyLSEA")   # development version
+BiocManager::install(c("fgsea", "limma"))          # engines
 ```
-
-For the fgsea engine (optional but recommended):
-
-```r
-# install.packages("BiocManager")
-BiocManager::install("fgsea")
-```
-
----
 
 ## Quick start
 
 ```r
 library(easyLSEA)
+d <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
 
-# Load the built-in example dataset
-data("lipid_example")
-
-# Run the full pipeline in one call
-result <- easyLSEA(
-  data      = lipid_example,
-  lipid_col = "LipidName",
-  fc_col    = "logFC",
-  case_lbl  = "NASH",
-  ref_lbl   = "Control",
-  engine    = "ks"          # or "fgsea" or "both"
-)
-
-# Inspect results
-print(result)
-summary(result)
-
-# Access individual tables
-head(result$lsea$ks)         # KS enrichment table
-head(result$chains$parsed)   # parsed chain observations
-
-# Export everything
-export_lsea(result, dir = "results/", format = c("csv", "excel", "pdf"))
+res <- easyLSEA(d, lipid_col = "Molecule",
+                case_lbl = "HighFat_water", ref_lbl = "NormalDiet_water")
+res                         # summary
+res$qc$removed              # what was removed, and why
+res$lsea$combined           # set results
+res$chains$trends           # chain length / unsaturation trends
+res$structure$combined      # structure-defined sets
+cat(methods_text(res))      # Methods paragraph
+export_lsea(res, dir = "results", format = c("csv", "excel", "pdf"))
 ```
 
----
-
-## Workflow
-
-```
-Raw lipidomics data (data.frame)
-        |
-        v
-annotate_lipids()          -- assign LipidClass, LipidCategory
-        |
-        +--------> run_lsea()            -- KS + fgsea enrichment
-        |                |
-        |                +--> plot_lsea()
-        |
-        +--------> parse_lipid_chains()  -- chain length & unsaturation
-                         |
-                         +--> plot_chains()
-        |
-        v
-export_lsea()              -- CSV / Excel / PDF / HTML
-```
-
-Or use the one-call wrapper:
+With sample-level data (recommended):
 
 ```r
-result <- easyLSEA(data, ...)   # runs all of the above
+res <- easyLSEA(expr = log2_matrix, samples = sample_sheet,
+                sample_group_col = "Group",
+                case_lbl = "NASH", ref_lbl = "Control")
 ```
 
----
+## Statistical notes and limitations
 
-## Modular use
+- **Competitive tests.** Each set is compared with the other measured
+  lipids. A result depends on which lipids were measured.
+- **Independence.** fgsea and KS treat lipids as independent. Lipids of one
+  class are usually correlated, and then these tests give too many false
+  positives. In our simulation (200 lipids, 11 classes, 6 vs 6 samples, no
+  true difference, 500 runs) at least one class was called significant in:
 
-Each step can be run independently:
+  | Within-class correlation | fgsea | KS | camera |
+  |---|---|---|---|
+  | 0 | 4.6% | 4.0% | 0.0% |
+  | 0.2 | 82.6% | 81.8% | 4.2% |
+  | 0.5 | 99.2% | 99.4% | 5.2% |
 
-```r
-# Step 1 -- annotate
-annotated <- annotate_lipids(data, lipid_col = "LipidName")
+  Results from a differential-analysis table are therefore labelled
+  exploratory, and a `cameraPR` sensitivity analysis is reported. Use sample
+  mode when you have the abundance matrix. Code: `inst/benchmarks`.
+- **Power.** camera is more conservative: with all 40 PC shifted by 0.5 SD
+  it detected PC in 82% of runs (fgsea 96%); with 6 of 40 PC shifted by
+  2 SD, in 6% (fgsea 39%).
+- **One primary engine** decides significance. "Significant in either
+  engine" is not offered: it gave a false set in 8.8% of null runs.
+- **Semi-quantitative data.** Abundance-based weights and compositions
+  reflect ionisation efficiency as well as amount.
+- **Annotation.** Results depend on the names your software reports. The
+  parsing log (`res$chains$summary`) shows how every lipid was read.
 
-# Step 2 -- enrichment only
-lsea_out <- run_lsea(
-  data       = annotated,
-  fc_col     = "logFC",
-  engine     = "both",
-  case_lbl   = "NASH",
-  ref_lbl    = "Control"
-)
+## Functions
 
-# Step 3 -- chain analysis
-chains_out <- parse_lipid_chains(annotated)
-
-# Inspect parsed chains (one row per acyl chain observation)
-head(chains_out$parsed)
-
-# Audit parsing: see which lipids were parsed and which were excluded
-table(chains_out$summary$status)
-#> excluded_class                             parsed
-#>            142                                389
-#> excluded_total_notation_unresolved_PI          23
-#>             23
-
-chain_plots <- plot_chains(chains_out, case_lbl = "NASH", ref_lbl = "Control")
-
-# Step 4 -- export
-export_lsea(lsea_out, format = c("csv", "excel"))
-```
-
----
-
-## Lipid class coverage
-
-Classes follow [LIPID MAPS](https://www.lipidmaps.org) shorthand nomenclature.
-
-| Category | Classes |
+| Step | Function |
 |---|---|
-| Glycerophospholipids | PC, PE, PI, PS, PG, PA, CL, LPC, LPE, LPI, LPG, LPA, LPS |
-| Ether-GPL | PC O, PE O, PS O, PG O, TG O, DG O |
-| Sphingolipids | SM, Cer, HexCer, GlcCer, Hex2Cer, Hex3Cer, SHexCer, CerPE, PE-Cer |
-| Glycerolipids | TG, DG, MG |
-| Fatty Acyls | FFA, FA, FAHFA |
-| Acylcarnitines | CAR |
-| Sterol Lipids | CE, FC, ST |
-| Bile Acids | CA, CDCA, DCA, LCA, GCA, TCA, GCDCA, TCDCA |
-| Glycolipids | DGDG, MGDG |
-| Other | CoQ, Unknown (fallback) |
+| Full pipeline | `easyLSEA()` |
+| QC and annotation | `prepare_lipids()`, `annotate_lipids()`, `annotate_lipid()` |
+| Enrichment | `run_lsea()`, `plot_lsea()`, `plot_distribution()` |
+| Chains | `parse_lipid_chains()`, `chain_trends()`, `plot_chains()`, `default_chain_config()` |
+| Structure sets | `run_structure_sets()`, `structure_features()`, `plot_structure_sets()` |
+| Reporting | `methods_text()`, `figure_legend()`, `reproduce_script()`, `export_lsea()` |
 
-> **Oxylipins** are not a formal LIPID MAPS category; oxidized fatty acid species (e.g. HETE, HODE, PGE2) are classified as Fatty Acyls and handled at class-level LSEA only.
+## Example data
 
----
-
-## Chain analysis framework
-
-The strategy applied to each lipid class depends on its biological structure and the annotation resolution available in the dataset. When individual chains are not resolved, all classes fall back to class-level LSEA automatically.
-
-| Strategy | Classes | Rationale |
-|---|---|---|
-| **sn-2 chain** | PC, PE, PE O | sn-1 position is typically conserved; biological variability resides in sn-2 |
-| **N-acyl chain** | SM, Cer, HexCer, GlcCer, Hex2Cer, Hex3Cer | sphingoid base (d18:1) is conserved; the N-acyl chain drives class diversity |
-| **Long format** | TG, DG, PI, PS, PG, PA, CL | all acyl chains are biologically variable; each resolved chain is analysed as an independent observation |
-| **Single chain** | LPC, LPE, LPI, LPG, LPA, LPS, CAR, FFA, CE | one acyl chain per species by definition |
-| **Class-level LSEA only** | FC, ST, CoQ, BA, FAHFA, Oxylipin | no acyl chain or structure too complex for chain-level inference |
-
----
+`inst/extdata/lipidr_example1.csv` and `lipidr_example2.csv` are
+differential-analysis tables of the murine serum dataset distributed with
+lipidr (Mohamed, Molendijk & Hill 2020, J Proteome Res 19:2890-2897),
+contrasts HighFat_water - NormalDiet_water and HighFat_DCA - NormalDiet_DCA.
+`data-raw/lipidr_examples.R` rebuilds them.
 
 ## Citation
 
-If you use easyLSEA in your research, please cite:
+Guardamino Ojeda D. easyLSEA: Lipid Set Enrichment Analysis.
+doi:10.5281/zenodo.20341372
 
-> Guardamino Ojeda D, et al. (2026). *easyLSEA: biology-aware lipid set
-> enrichment analysis with dual KS and fgsea engines*. GitHub:
-> https://github.com/DavidGO464/easyLSEA.
-> DOI: https://doi.org/10.5281/zenodo.20341372
+## References
 
----
-
-## Optional dependencies
-
-| Package | Purpose | Install |
-|---|---|---|
-| `fgsea` | fgsea engine | `BiocManager::install("fgsea")` |
-| `lipidAnnotator` | Enhanced annotation | `remotes::install_github(...)` |
-| `openxlsx` | Excel export | `install.packages("openxlsx")` |
-| `rmarkdown` | HTML report | `install.packages("rmarkdown")` |
-
----
+- Gatti DM, et al. (2010) BMC Genomics 11:574. doi:10.1186/1471-2164-11-574
+- Korotkevich G, et al. (2021) bioRxiv. doi:10.1101/060012
+- Liebisch G, et al. (2020) J Lipid Res 61:1539-1555. doi:10.1194/jlr.S120001025
+- Subramanian A, et al. (2005) PNAS 102:15545-15550. doi:10.1073/pnas.0506580102
+- Wu D, Smyth GK (2012) Nucleic Acids Res 40:e133. doi:10.1093/nar/gks461
 
 ## License
 
-MIT -- see [LICENSE](LICENSE) for details.
+MIT

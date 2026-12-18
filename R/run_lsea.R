@@ -2,7 +2,7 @@
 # Lipid set enrichment engines (0.3.0): KS, preranked fgsea and limma camera,
 # one pre-specified primary engine, documented FDR families.
 
-utils::globalVariables(c("Size", "FDR_primary", "Significant", "Concordance",
+utils::globalVariables(c("Size", "FDR_primary", "Significant", "Concordance", "lab",
                          "Effect", "FDR_KS", "Primary_engine"))
 
 # -- Sets and ranks --------------------------------------------------------------

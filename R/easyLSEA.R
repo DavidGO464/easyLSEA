@@ -46,6 +46,8 @@
 #' @param output \code{"combined"} (an \code{easyLSEA_result}) or
 #'   \code{"separate"} (list of \code{lsea} and \code{chains}).
 #' @param n_perm,fgsea_nperm See \code{\link{run_lsea}}.
+#' @param min_n Minimum set size (default 5). Sets with 3-4 lipids give
+#'   unstable p-values.
 #'
 #' @return An \code{easyLSEA_result}: \code{meta} (resolved parameters,
 #'   package versions, input SHA-256, timestamp), \code{qc} (the

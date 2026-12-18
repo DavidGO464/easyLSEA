@@ -1,0 +1,50 @@
+"scenario","method","measure","pct","mcse","n"
+"distrib","camera","PC detected",82.2,1.71064899964896,500
+"distrib","camera","other class false",4,0.876356092008266,500
+"distrib","cameraPR001","PC detected",93,1.14105214604767,500
+"distrib","cameraPR001","other class false",13.4,1.52344346793703,500
+"distrib","fgsea_t","PC detected",95.8,0.897061870775924,500
+"distrib","fgsea_t","other class false",15.2,1.60559023415067,500
+"distrib","ks_t","PC detected",91.2,1.26693330526907,500
+"distrib","ks_t","other class false",16.8,1.67198086113448,500
+"distrib","fgsea_slp","PC detected",94,1.06207344378814,500
+"distrib","fgsea_slp","other class false",12.6,1.48407546977908,500
+"distrib","ks_logFC","PC detected",88.6,1.42129518397833,500
+"distrib","ks_logFC","other class false",17.6,1.7030795636141,500
+"distrib","either_old","PC detected",97.2,0.737780455149091,500
+"distrib","either_old","other class false",24.2,1.91539029965174,500
+"null0","camera","any false set",0,0,500
+"null0","cameraPR001","any false set",4.4,0.917213170424411,500
+"null0","fgsea_t","any false set",4.6,0.936845771725528,500
+"null0","ks_t","any false set",4,0.876356092008266,500
+"null0","fgsea_slp","any false set",5.4,1.01078187557949,500
+"null0","ks_logFC","any false set",4.4,0.917213170424411,500
+"null0","either_old","any false set",8.8,1.26693330526907,500
+"null02","camera","any false set",4.2,0.897061870775924,500
+"null02","cameraPR001","any false set",83.4,1.66399519230075,500
+"null02","fgsea_t","any false set",82.6,1.69542914921267,500
+"null02","ks_t","any false set",81.8,1.72554918793989,500
+"null02","fgsea_slp","any false set",80.6,1.76841171676734,500
+"null02","ks_logFC","any false set",80.8,1.76145394489893,500
+"null02","either_old","any false set",90,1.34164078649987,500
+"null05","camera","any false set",5.2,0.992935043192655,500
+"null05","cameraPR001","any false set",99.4,0.345369367489359,500
+"null05","fgsea_t","any false set",99.2,0.39839678713564,500
+"null05","ks_t","any false set",99.4,0.345369367489359,500
+"null05","fgsea_slp","any false set",99.6,0.282276460230038,500
+"null05","ks_logFC","any false set",99.4,0.345369367489359,500
+"null05","either_old","any false set",99.8,0.199799899899875,500
+"sparse","camera","PC detected",6,1.06207344378814,500
+"sparse","camera","other class false",0.2,0.199799899899875,500
+"sparse","cameraPR001","PC detected",21.2,1.82787308093314,500
+"sparse","cameraPR001","other class false",2.2,0.655987804764692,500
+"sparse","fgsea_t","PC detected",39.2,2.18328193323721,500
+"sparse","fgsea_t","other class false",6.4,1.09456840809517,500
+"sparse","ks_t","PC detected",2.8,0.737780455149091,500
+"sparse","ks_t","other class false",4.6,0.936845771725528,500
+"sparse","fgsea_slp","PC detected",46.8,2.23148381127894,500
+"sparse","fgsea_slp","other class false",4.4,0.917213170424411,500
+"sparse","ks_logFC","PC detected",3.2,0.787095928079926,500
+"sparse","ks_logFC","other class false",3.6,0.83311463797007,500
+"sparse","either_old","PC detected",47.8,2.23390241505756,500
+"sparse","either_old","other class false",7,1.14105214604767,500

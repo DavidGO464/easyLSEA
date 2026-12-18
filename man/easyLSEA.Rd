@@ -121,6 +121,9 @@ the ranked list (never as a set). Default \code{FALSE}.}
 \item{group_cols}{Levels to test (default: class, LIPID MAPS category,
 functional category).}
 
+\item{min_n}{Minimum set size (default 5). Sets with 3-4 lipids give
+unstable p-values.}
+
 \item{n_perm, fgsea_nperm}{See \code{\link{run_lsea}}.}
 
 \item{expr}{Sample mode: numeric matrix or data.frame of log2 abundances,

@@ -1,0 +1,952 @@
+{
+  "languages": [
+    "en",
+    "es"
+  ],
+  "translation": [
+    {
+      "en": "Overview",
+      "es": "Resumen"
+    },
+    {
+      "en": "LSEA results",
+      "es": "Resultados LSEA"
+    },
+    {
+      "en": "LSEA plots",
+      "es": "Gráficos LSEA"
+    },
+    {
+      "en": "Chain plots",
+      "es": "Gráficos de cadena"
+    },
+    {
+      "en": "Volcano",
+      "es": "Volcán"
+    },
+    {
+      "en": "Composition",
+      "es": "Composición"
+    },
+    {
+      "en": "Annotation",
+      "es": "Anotación"
+    },
+    {
+      "en": "Export",
+      "es": "Exportar"
+    },
+    {
+      "en": "Cite",
+      "es": "Citar"
+    },
+    {
+      "en": "Run analysis",
+      "es": "Ejecutar análisis"
+    },
+    {
+      "en": "Start over",
+      "es": "Empezar de nuevo"
+    },
+    {
+      "en": "Tip: start with the bundled example to see expected output.",
+      "es": "Tip: empieza con el ejemplo incluido para ver el resultado esperado."
+    },
+    {
+      "en": "Welcome to easyLSEA",
+      "es": "Bienvenido a easyLSEA"
+    },
+    {
+      "en": "Biology-aware Lipid Set Enrichment Analysis for lipidomics.",
+      "es": "Análisis de enriquecimiento de conjuntos de lípidos (LSEA) con base biológica, para lipidómica."
+    },
+    {
+      "en": "easyLSEA takes a differential-abundance table (e.g. a limma result with log2 fold-changes) and tests whether lipid groups shift coordinately between two conditions, using two engines — the Kolmogorov-Smirnov test and fgsea — across three biological levels: lipid class, LIPID MAPS category and functional category. Beyond class-level enrichment, it adds what generic tools lack — a lipid-structure-specific analysis that resolves trends by fatty-acyl chain length and unsaturation.",
+      "es": "easyLSEA toma una tabla de abundancia diferencial (por ejemplo, un resultado de limma con log2 fold-changes) y evalúa si los grupos de lípidos cambian de forma coordinada entre dos condiciones, usando dos motores — el test de Kolmogorov-Smirnov y fgsea — en tres niveles biológicos: clase de lípido, categoría LIPID MAPS y categoría funcional. Más allá del enriquecimiento a nivel de clase, agrega lo que las herramientas genéricas no tienen — un análisis específico de la estructura del lípido que resuelve tendencias por longitud de cadena y por insaturación de los ácidos grasos."
+    },
+    {
+      "en": "What you can do here:",
+      "es": "Lo que puedes hacer aquí:"
+    },
+    {
+      "en": "LSEA results & plots — enrichment per level, with KS/fgsea convergence, bubble, running-sum and distribution plots.",
+      "es": "Resultados y gráficos LSEA — enriquecimiento por nivel, con convergencia KS/fgsea, y gráficos de burbuja, running-sum y distribución."
+    },
+    {
+      "en": "Chain plots — chain-length and unsaturation trends, weighted by abundance.",
+      "es": "Gráficos de cadena — tendencias de longitud de cadena e insaturación, ponderadas por abundancia."
+    },
+    {
+      "en": "Volcano — explore your table, colored by significance or by lipid annotation.",
+      "es": "Volcán — explora tu tabla, coloreada por significancia o por anotación de lípidos."
+    },
+    {
+      "en": "Composition — species diversity and relative abundance per class.",
+      "es": "Composición — diversidad de especies y abundancia relativa por clase."
+    },
+    {
+      "en": "Annotation — per-lipid annotation + acyl-chain breakdown, filterable and downloadable.",
+      "es": "Anotación — anotación por lípido + desglose de cadenas acilo, filtrable y descargable."
+    },
+    {
+      "en": "Overview, Export & Cite — QC metrics, reproducible bundles, and how to cite.",
+      "es": "Resumen, Exportar y Citar — métricas de control de calidad, paquetes reproducibles y cómo citar."
+    },
+    {
+      "en": "Get started: map your columns on the left (or keep the bundled example dataset), set your options, and press Run analysis.",
+      "es": "Empieza: mapea tus columnas a la izquierda (o mantén el dataset de ejemplo), ajusta tus opciones y presiona Ejecutar análisis."
+    },
+    {
+      "en": "Analysis complete. Browse the tabs; download from the Export tab.",
+      "es": "Análisis completo. Explora las pestañas; descarga desde la pestaña Exportar."
+    },
+    {
+      "en": "Data",
+      "es": "Datos"
+    },
+    {
+      "en": "Input data",
+      "es": "Datos de entrada"
+    },
+    {
+      "en": "Example 1",
+      "es": "Ejemplo 1"
+    },
+    {
+      "en": "Example 2",
+      "es": "Ejemplo 2"
+    },
+    {
+      "en": "Upload my own CSV",
+      "es": "Subir mi propio CSV"
+    },
+    {
+      "en": "CSV file",
+      "es": "Archivo CSV"
+    },
+    {
+      "en": "First row is a header",
+      "es": "La primera fila es encabezado"
+    },
+    {
+      "en": "Separator",
+      "es": "Separador"
+    },
+    {
+      "en": "Columns",
+      "es": "Columnas"
+    },
+    {
+      "en": "Lipid name column",
+      "es": "Columna del nombre del lípido"
+    },
+    {
+      "en": "log2 fold-change column",
+      "es": "Columna de log2 fold-change"
+    },
+    {
+      "en": "P-value column (optional)",
+      "es": "Columna de p-valor (opcional)"
+    },
+    {
+      "en": "Case label",
+      "es": "Etiqueta del caso"
+    },
+    {
+      "en": "Reference label",
+      "es": "Etiqueta de referencia"
+    },
+    {
+      "en": "Enrichment",
+      "es": "Enriquecimiento"
+    },
+    {
+      "en": "Engine",
+      "es": "Motor"
+    },
+    {
+      "en": "Both (KS + fgsea)",
+      "es": "Ambos (KS + fgsea)"
+    },
+    {
+      "en": "KS only",
+      "es": "Solo KS"
+    },
+    {
+      "en": "fgsea only",
+      "es": "Solo fgsea"
+    },
+    {
+      "en": "Annotator",
+      "es": "Anotador"
+    },
+    {
+      "en": "Internal (built-in)",
+      "es": "Interno (incorporado)"
+    },
+    {
+      "en": "lipidAnnotator (optional pkg)",
+      "es": "lipidAnnotator (paquete opcional)"
+    },
+    {
+      "en": "Minimum set size",
+      "es": "Tamaño mínimo del conjunto"
+    },
+    {
+      "en": "KS permutations",
+      "es": "Permutaciones KS"
+    },
+    {
+      "en": "fgsea permutations",
+      "es": "Permutaciones fgsea"
+    },
+    {
+      "en": "FDR threshold (plots)",
+      "es": "Umbral de FDR (gráficos)"
+    },
+    {
+      "en": "Random seed",
+      "es": "Semilla aleatoria"
+    },
+    {
+      "en": "Bubble labels",
+      "es": "Etiquetas de burbuja"
+    },
+    {
+      "en": "Chain analysis",
+      "es": "Análisis de cadena"
+    },
+    {
+      "en": "Run fatty-acid chain analysis",
+      "es": "Ejecutar análisis de cadenas de ácidos grasos"
+    },
+    {
+      "en": "Confidence-rank column",
+      "es": "Columna de nivel de confianza"
+    },
+    {
+      "en": "Minimum confidence rank",
+      "es": "Nivel mínimo de confianza"
+    },
+    {
+      "en": "(none — analyze all lipids)",
+      "es": "(ninguna — analizar todos los lípidos)"
+    },
+    {
+      "en": "No confidence column → all lipids included in chain analysis.",
+      "es": "Sin columna de confianza → todos los lípidos se incluyen en el análisis de cadena."
+    },
+    {
+      "en": "Filtering chain analysis by “%s” at rank ≥ %s.",
+      "es": "Filtrando el análisis de cadena por “%s” con nivel ≥ %s."
+    },
+    {
+      "en": "Smoothing, ribbon and trend options are on the Chain plots tab.",
+      "es": "Las opciones de suavizado, banda y tendencia están en la pestaña Gráficos de cadena."
+    },
+    {
+      "en": "Appearance",
+      "es": "Apariencia"
+    },
+    {
+      "en": "Mode",
+      "es": "Modo"
+    },
+    {
+      "en": "Light",
+      "es": "Claro"
+    },
+    {
+      "en": "Dark",
+      "es": "Oscuro"
+    },
+    {
+      "en": "Primary color",
+      "es": "Color primario"
+    },
+    {
+      "en": "Accent color",
+      "es": "Color de acento"
+    },
+    {
+      "en": "Font",
+      "es": "Fuente"
+    },
+    {
+      "en": "Base text size",
+      "es": "Tamaño base del texto"
+    },
+    {
+      "en": "Match plots to theme",
+      "es": "Ajustar gráficos al tema"
+    },
+    {
+      "en": "Download plots as",
+      "es": "Descargar gráficos como"
+    },
+    {
+      "en": "Size, fonts and labels of each plot are set inside its own tab.",
+      "es": "El tamaño, las fuentes y las etiquetas de cada gráfico se ajustan en su propia pestaña."
+    },
+    {
+      "en": "Reset to default theme",
+      "es": "Restablecer el tema por defecto"
+    },
+    {
+      "en": "Input preview",
+      "es": "Vista previa de los datos"
+    },
+    {
+      "en": "Technical summary (raw print)",
+      "es": "Resumen técnico (salida cruda)"
+    },
+    {
+      "en": "Show Unknown / Unclassified groups",
+      "es": "Mostrar grupos Unknown / Unclassified"
+    },
+    {
+      "en": "Show Unknown / Unclassified",
+      "es": "Mostrar Unknown / Unclassified"
+    },
+    {
+      "en": "Plot width (px)",
+      "es": "Ancho del gráfico (px)"
+    },
+    {
+      "en": "Plot height (px)",
+      "es": "Alto del gráfico (px)"
+    },
+    {
+      "en": "Axis / legend font size",
+      "es": "Tamaño de fuente de ejes / leyenda"
+    },
+    {
+      "en": "Title font size",
+      "es": "Tamaño de fuente del título"
+    },
+    {
+      "en": "Title position",
+      "es": "Posición del título"
+    },
+    {
+      "en": "Top left",
+      "es": "Arriba izquierda"
+    },
+    {
+      "en": "Top center",
+      "es": "Arriba centro"
+    },
+    {
+      "en": "Top right",
+      "es": "Arriba derecha"
+    },
+    {
+      "en": "Bottom center",
+      "es": "Abajo centro"
+    },
+    {
+      "en": "Title color",
+      "es": "Color del título"
+    },
+    {
+      "en": "Subtitle font size",
+      "es": "Tamaño de fuente del subtítulo"
+    },
+    {
+      "en": "Bold axis text",
+      "es": "Texto de ejes en negrita"
+    },
+    {
+      "en": "Show data labels",
+      "es": "Mostrar etiquetas de datos"
+    },
+    {
+      "en": "Label size",
+      "es": "Tamaño de etiqueta"
+    },
+    {
+      "en": "Label angle (°)",
+      "es": "Ángulo de etiqueta (°)"
+    },
+    {
+      "en": "Bold labels",
+      "es": "Etiquetas en negrita"
+    },
+    {
+      "en": "↺ Reset plot settings",
+      "es": "↺ Restablecer ajustes del gráfico"
+    },
+    {
+      "en": "Plot settings",
+      "es": "Ajustes del gráfico"
+    },
+    {
+      "en": "Lipid Set Enrichment Analysis — dual KS + fgsea engines",
+      "es": "Análisis de enriquecimiento de conjuntos de lípidos — motores KS + fgsea"
+    },
+    {
+      "en": "Class",
+      "es": "Clase"
+    },
+    {
+      "en": "LIPID MAPS category",
+      "es": "Categoría LIPID MAPS"
+    },
+    {
+      "en": "Functional category",
+      "es": "Categoría funcional"
+    },
+    {
+      "en": "Annotation level",
+      "es": "Nivel de anotación"
+    },
+    {
+      "en": "Plot type",
+      "es": "Tipo de gráfico"
+    },
+    {
+      "en": "Show convergence (whole boxes)",
+      "es": "Mostrar convergencia (cajas completas)"
+    },
+    {
+      "en": "Label distance",
+      "es": "Distancia de la etiqueta"
+    },
+    {
+      "en": "Download this plot",
+      "es": "Descargar este gráfico"
+    },
+    {
+      "en": "Analysis",
+      "es": "Análisis"
+    },
+    {
+      "en": "Unified: Chain Unsaturation × Chain Length",
+      "es": "Unificado: insaturación × longitud de cadena"
+    },
+    {
+      "en": "Chain Length Trend: Chain Length × FC",
+      "es": "Tendencia de longitud: longitud de cadena × FC"
+    },
+    {
+      "en": "Chain Unsaturation Trend: Chain Unsaturation × FC",
+      "es": "Tendencia de insaturación: insaturación × FC"
+    },
+    {
+      "en": "Lipid class",
+      "es": "Clase de lípido"
+    },
+    {
+      "en": "Cell text",
+      "es": "Texto de la celda"
+    },
+    {
+      "en": "Count + significant",
+      "es": "Conteo + significativos"
+    },
+    {
+      "en": "Count only",
+      "es": "Solo conteo"
+    },
+    {
+      "en": "Significant only",
+      "es": "Solo significativos"
+    },
+    {
+      "en": "None",
+      "es": "Ninguno"
+    },
+    {
+      "en": "Number color",
+      "es": "Color del número"
+    },
+    {
+      "en": "Auto (contrast with fill)",
+      "es": "Automático (contraste con el relleno)"
+    },
+    {
+      "en": "White",
+      "es": "Blanco"
+    },
+    {
+      "en": "Black",
+      "es": "Negro"
+    },
+    {
+      "en": "Black + white outline",
+      "es": "Negro con borde blanco"
+    },
+    {
+      "en": "Auto picks white or black per cell from the tile's darkness.",
+      "es": "El modo automático elige blanco o negro en cada celda según su oscuridad."
+    },
+    {
+      "en": "Smoothing",
+      "es": "Suavizado"
+    },
+    {
+      "en": "loess (curve)",
+      "es": "loess (curva)"
+    },
+    {
+      "en": "lm (line)",
+      "es": "lm (recta)"
+    },
+    {
+      "en": "loess span",
+      "es": "amplitud de loess"
+    },
+    {
+      "en": "Show 95% CI ribbon",
+      "es": "Mostrar banda de IC 95%"
+    },
+    {
+      "en": "Show individual lipids",
+      "es": "Mostrar lípidos individuales"
+    },
+    {
+      "en": "Trend statistic",
+      "es": "Estadístico de tendencia"
+    },
+    {
+      "en": "Spearman",
+      "es": "Spearman"
+    },
+    {
+      "en": "Linear (lm)",
+      "es": "Lineal (lm)"
+    },
+    {
+      "en": "Volcano settings",
+      "es": "Ajustes del volcán"
+    },
+    {
+      "en": "log2FC column",
+      "es": "Columna de log2FC"
+    },
+    {
+      "en": "Significance metric",
+      "es": "Métrica de significancia"
+    },
+    {
+      "en": "FDR / adj. p-value",
+      "es": "FDR / p ajustado"
+    },
+    {
+      "en": "Raw p-value",
+      "es": "p sin ajustar"
+    },
+    {
+      "en": "Significance column",
+      "es": "Columna de significancia"
+    },
+    {
+      "en": "Fold-change cutoff (FC)",
+      "es": "Umbral de fold-change (FC)"
+    },
+    {
+      "en": "Cutoff (p / FDR)",
+      "es": "Umbral (p / FDR)"
+    },
+    {
+      "en": "Label top N hits",
+      "es": "Etiquetar los N principales"
+    },
+    {
+      "en": "Point size",
+      "es": "Tamaño del punto"
+    },
+    {
+      "en": "Point opacity",
+      "es": "Opacidad del punto"
+    },
+    {
+      "en": "Show threshold lines",
+      "es": "Mostrar líneas de umbral"
+    },
+    {
+      "en": "Dashed line width",
+      "es": "Grosor de línea punteada"
+    },
+    {
+      "en": "Dashed line color",
+      "es": "Color de línea punteada"
+    },
+    {
+      "en": "Color points by",
+      "es": "Colorear puntos por"
+    },
+    {
+      "en": "Significance (Up/Down/NS)",
+      "es": "Significancia (Sube/Baja/NS)"
+    },
+    {
+      "en": "Lipid annotation (explore)",
+      "es": "Anotación de lípidos (explorar)"
+    },
+    {
+      "en": "Show groups (empty = all)",
+      "es": "Mostrar grupos (vacío = todos)"
+    },
+    {
+      "en": "Groups come from easyLSEA's annotate_lipids().",
+      "es": "Los grupos provienen de annotate_lipids() de easyLSEA."
+    },
+    {
+      "en": "Up color",
+      "es": "Color de aumento"
+    },
+    {
+      "en": "Down color",
+      "es": "Color de disminución"
+    },
+    {
+      "en": "Non-sig. color",
+      "es": "Color de no significativos"
+    },
+    {
+      "en": "Drawn straight from your uploaded (e.g. limma) table — no need to run the LSEA pipeline first.",
+      "es": "Se dibuja directamente desde tu tabla cargada (por ejemplo, de limma) — no hace falta ejecutar antes el flujo LSEA."
+    },
+    {
+      "en": "Download volcano",
+      "es": "Descargar volcán"
+    },
+    {
+      "en": "Composition settings",
+      "es": "Ajustes de composición"
+    },
+    {
+      "en": "Show",
+      "es": "Mostrar"
+    },
+    {
+      "en": "Species count (diversity)",
+      "es": "Número de especies (diversidad)"
+    },
+    {
+      "en": "Abundance (AveExpr)",
+      "es": "Abundancia (AveExpr)"
+    },
+    {
+      "en": "Group by",
+      "es": "Agrupar por"
+    },
+    {
+      "en": "Bar color",
+      "es": "Color de barra"
+    },
+    {
+      "en": "Abundance column (AveExpr)",
+      "es": "Columna de abundancia (AveExpr)"
+    },
+    {
+      "en": "Values are log2 (back-transform)",
+      "es": "Los valores están en log2 (retransformar)"
+    },
+    {
+      "en": "View",
+      "es": "Vista"
+    },
+    {
+      "en": "Relative abundance per group",
+      "es": "Abundancia relativa por grupo"
+    },
+    {
+      "en": "Top N most abundant lipids",
+      "es": "Los N lípidos más abundantes"
+    },
+    {
+      "en": "Top N",
+      "es": "N principales"
+    },
+    {
+      "en": "Relative abundance from the MS signal (e.g. limma AveExpr) — a within-dataset proportion, not an absolute concentration.",
+      "es": "Abundancia relativa a partir de la señal de MS (por ejemplo, AveExpr de limma) — es una proporción dentro del conjunto de datos, no una concentración absoluta."
+    },
+    {
+      "en": "Unified per-chain table: each lipid's annotation (class, LIPID MAPS & functional category, from",
+      "es": "Tabla unificada por cadena: la anotación de cada lípido (clase, categoría LIPID MAPS y funcional, de"
+    },
+    {
+      "en": "joined with its acyl-chain breakdown (from",
+      "es": "unida a su desglose de cadenas acilo (de"
+    },
+    {
+      "en": ") — one row per fatty-acyl chain, with sn position, carbons and double bonds. Built straight from your uploaded table.",
+      "es": ") — una fila por cadena de ácido graso, con posición sn, carbonos y dobles enlaces. Construida directamente desde tu tabla cargada."
+    },
+    {
+      "en": "Download unified table (CSV)",
+      "es": "Descargar tabla unificada (CSV)"
+    },
+    {
+      "en": "Download per-lipid annotation (CSV)",
+      "es": "Descargar anotación por lípido (CSV)"
+    },
+    {
+      "en": "Unified table (preview)",
+      "es": "Tabla unificada (vista previa)"
+    },
+    {
+      "en": "Download a timestamped results bundle produced by",
+      "es": "Descarga un paquete de resultados con fecha y hora, generado por"
+    },
+    {
+      "en": "Formats",
+      "es": "Formatos"
+    },
+    {
+      "en": "CSV tables",
+      "es": "Tablas CSV"
+    },
+    {
+      "en": "Excel workbook",
+      "es": "Libro de Excel"
+    },
+    {
+      "en": "PDF plots",
+      "es": "Gráficos en PDF"
+    },
+    {
+      "en": "PNG plots",
+      "es": "Gráficos en PNG"
+    },
+    {
+      "en": "HTML report",
+      "es": "Reporte HTML"
+    },
+    {
+      "en": "Download results (.zip)",
+      "es": "Descargar resultados (.zip)"
+    },
+    {
+      "en": "How to cite easyLSEA",
+      "es": "Cómo citar easyLSEA"
+    },
+    {
+      "en": "If you find",
+      "es": "Si"
+    },
+    {
+      "en": "useful for your research, please cite it as follows:",
+      "es": "te resulta útil para tu investigación, por favor cítalo así:"
+    },
+    {
+      "en": "Reference",
+      "es": "Referencia"
+    },
+    {
+      "en": "BibTeX",
+      "es": "BibTeX"
+    },
+    {
+      "en": "Underlying methods",
+      "es": "Métodos de base"
+    },
+    {
+      "en": "— gene set enrichment analysis (KS-based).",
+      "es": "— análisis de enriquecimiento de conjuntos de genes (basado en KS)."
+    },
+    {
+      "en": "— fast gene set enrichment analysis (fgsea).",
+      "es": "— análisis rápido de enriquecimiento de conjuntos de genes (fgsea)."
+    },
+    {
+      "en": "Source & issues:",
+      "es": "Código y reportes:"
+    },
+    {
+      "en": "Lipids analyzed",
+      "es": "Lípidos analizados"
+    },
+    {
+      "en": "Annotation coverage",
+      "es": "Cobertura de anotación"
+    },
+    {
+      "en": "%s annotated",
+      "es": "%s anotados"
+    },
+    {
+      "en": "Unknown / Unclassified",
+      "es": "Unknown / Unclassified"
+    },
+    {
+      "en": "excluded from set interpretation",
+      "es": "excluidos de la interpretación de conjuntos"
+    },
+    {
+      "en": "Lipids in chain analysis",
+      "es": "Lípidos en el análisis de cadena"
+    },
+    {
+      "en": "%s classes · %s acyl chains parsed",
+      "es": "%s clases · %s cadenas acilo procesadas"
+    },
+    {
+      "en": "Analysis parameters & reproducibility",
+      "es": "Parámetros del análisis y reproducibilidad"
+    },
+    {
+      "en": "Comparison:",
+      "es": "Comparación:"
+    },
+    {
+      "en": "Engine:",
+      "es": "Motor:"
+    },
+    {
+      "en": "Annotator:",
+      "es": "Anotador:"
+    },
+    {
+      "en": "KS permutations:",
+      "es": "Permutaciones KS:"
+    },
+    {
+      "en": "fgsea permutations:",
+      "es": "Permutaciones fgsea:"
+    },
+    {
+      "en": "FDR threshold:",
+      "es": "Umbral de FDR:"
+    },
+    {
+      "en": "Min set size:",
+      "es": "Tamaño mínimo del conjunto:"
+    },
+    {
+      "en": "Seed:",
+      "es": "Semilla:"
+    },
+    {
+      "en": "Unannotated lipids (CSV)",
+      "es": "Lípidos sin anotar (CSV)"
+    },
+    {
+      "en": "Not chain-analyzed (%s) (CSV)",
+      "es": "Sin análisis de cadena (%s) (CSV)"
+    },
+    {
+      "en": "Full parsing log (CSV)",
+      "es": "Registro completo de procesamiento (CSV)"
+    },
+    {
+      "en": "“Not chain-analyzed” = lipids with no parsed acyl chain (excluded class or low confidence). The full parsing log adds the status/reason per lipid — useful QC for reviewers.",
+      "es": "«Sin análisis de cadena» = lípidos sin ninguna cadena acilo procesada (clase excluida o baja confianza). El registro completo agrega el estado/motivo por lípido — un control de calidad útil para revisores."
+    },
+    {
+      "en": "lipids",
+      "es": "lípidos"
+    },
+    {
+      "en": "Run with chain analysis on to see the status breakdown.",
+      "es": "Ejecuta con el análisis de cadena activado para ver el desglose por estado."
+    },
+    {
+      "en": "Why aren't all lipids chain-analyzed?",
+      "es": "¿Por qué no todos los lípidos pasan por el análisis de cadena?"
+    },
+    {
+      "en": "These exclusions apply only to the chain analysis.",
+      "es": "Estas exclusiones aplican únicamente al análisis de cadena."
+    },
+    {
+      "en": "The LSEA enrichment was run on all annotated lipids — chain length/unsaturation is a class-specific sub-analysis that, by design, only applies to lipids with resolved acyl chains. Nothing is dropped from the enrichment.",
+      "es": "El enriquecimiento LSEA se ejecutó sobre todos los lípidos anotados — la longitud/insaturación de cadena es un subanálisis específico por clase que, por diseño, solo aplica a lípidos con cadenas acilo resueltas. No se descarta nada del enriquecimiento."
+    },
+    {
+      "en": "Package status (per lipid)",
+      "es": "Estado del paquete (por lípido)"
+    },
+    {
+      "en": "Common reasons",
+      "es": "Motivos frecuentes"
+    },
+    {
+      "en": "Sum-composition notation",
+      "es": "Notación de composición sumada"
+    },
+    {
+      "en": " (e.g. “SM 33:1;3O”) — the individual acyl chains aren't resolved, so none can be extracted.",
+      "es": " (p. ej. «SM 33:1;3O») — las cadenas acilo individuales no están resueltas, así que no se puede extraer ninguna."
+    },
+    {
+      "en": "Class not routed for chain analysis",
+      "es": "Clase no incluida en el análisis de cadena"
+    },
+    {
+      "en": " — e.g. PE-Cer, FAHFA, LNAPE, MGDG/DGDG, SHexCer, MG, and ether PC/PS/PG (O-).",
+      "es": " — p. ej. PE-Cer, FAHFA, LNAPE, MGDG/DGDG, SHexCer, MG y los éteres PC/PS/PG (O-)."
+    },
+    {
+      "en": "Trivial / common names",
+      "es": "Nombres triviales o comunes"
+    },
+    {
+      "en": " — e.g. “16-Hydroxyhexadecanoic acid”, prostaglandins — no XX:Y shorthand to parse (a Shorthand column can recover some).",
+      "es": " — p. ej. «16-Hydroxyhexadecanoic acid», prostaglandinas — no hay notación XX:Y que procesar (una columna Shorthand puede recuperar algunos)."
+    },
+    {
+      "en": "Non-acyl species",
+      "es": "Especies sin grupo acilo"
+    },
+    {
+      "en": " — bile acids, sterol sulfates, sugars — no acyl chains to analyse.",
+      "es": " — ácidos biliares, sulfatos de esterol, azúcares — no tienen cadenas acilo que analizar."
+    },
+    {
+      "en": "Starting over…",
+      "es": "Empezando de nuevo…"
+    },
+    {
+      "en": "Annotation:",
+      "es": "Anotación:"
+    },
+    {
+      "en": "Composition:",
+      "es": "Composición:"
+    },
+    {
+      "en": "Chain parsing:",
+      "es": "Procesamiento de cadenas:"
+    },
+    {
+      "en": "Analysis error:",
+      "es": "Error del análisis:"
+    },
+    {
+      "en": "Chain plots:",
+      "es": "Gráficos de cadena:"
+    },
+    {
+      "en": "No numeric rows for the chosen fold-change / significance columns.",
+      "es": "No hay filas numéricas para las columnas de fold-change / significancia elegidas."
+    },
+    {
+      "en": "No lipids in the selected group(s).",
+      "es": "No hay lípidos en los grupos seleccionados."
+    },
+    {
+      "en": "Grouping column not found.",
+      "es": "No se encontró la columna de agrupación."
+    },
+    {
+      "en": "No rows to summarize.",
+      "es": "No hay filas para resumir."
+    },
+    {
+      "en": "Pick a valid abundance (AveExpr) column.",
+      "es": "Elige una columna de abundancia (AveExpr) válida."
+    },
+    {
+      "en": "No finite abundance values in that column.",
+      "es": "No hay valores de abundancia finitos en esa columna."
+    },
+    {
+      "en": "Example 1 and Example 2 are real data, not simulated: two contrasts from the murine serum lipidomics dataset bundled with the lipidr package (mice on a normal or high-fat diet, with or without the bile acid deoxycholic acid). Cite:",
+      "es": "Los Ejemplos 1 y 2 son datos reales, no simulados: dos contrastes del conjunto de datos de lipidómica de suero murino incluido en el paquete lipidr (ratones con dieta normal o alta en grasa, con o sin el ácido biliar ácido desoxicólico). Cita:"
+    }
+  ]
+}

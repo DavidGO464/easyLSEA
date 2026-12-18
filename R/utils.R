@@ -391,7 +391,7 @@ utils::globalVariables(c(
 
 #' Regular expression for internal standards recognisable from the name
 #'
-#' Deuterium labels "(d7)", "-d9", "[d7]", "d7-", "(2,2-d2)"; "ISTD";
+#' Deuterium labels such as `(d7)`, `-d9`, `d7-`, `(2,2-d2)`; "ISTD";
 #' "internal standard"; "13C" labels; "(IS)". Never matches sphingoid-base
 #' prefixes such as "d18:1" (a colon follows the digits).
 #' @noRd

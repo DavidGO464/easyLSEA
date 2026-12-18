@@ -8,3 +8,7 @@
 ^CITATION\.cff$
 ^CRAN-SUBMISSION$
 ^cran-comments\.md$
+^shiny-app-legacy$
+^CHANGES_FOR_REVIEW\.md$
+^inst/benchmarks/baseline_0\.2\.1$
+^\.lintr$
