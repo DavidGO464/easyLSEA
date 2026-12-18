@@ -1,0 +1,11 @@
+Save your easyLSEA hexagon logo in this folder as:
+
+    logo.png
+
+The banner shows it automatically on the right side once the file exists.
+Recommended: a transparent or white-background PNG, ~256–512 px tall
+(it is displayed at 128 px height). SVG also works — if you prefer SVG,
+name it logo.png -> logo.svg AND change src = "logo.png" to "logo.svg"
+in app.R (in the hero section).
+
+You can delete this text file once the logo is in place.

@@ -116,14 +116,33 @@ utils::globalVariables(c(
                 LipidCategory_functional = "Oxylipins"))
   }
 
-  # -- Ether phospholipids (MUST precede plain class checks) -----------------
-  # PS(O-...) parenthesis format = plain PS (ether notation within parens)
-  if (grepl("^PS[(]O-", n))         return(.gpl_entry("PS",   "PS"))
-  if (grepl("^PS O-",   n))         return(.gpl_entry("PS O", "Ether-PS"))
-  if (grepl("^PC O-|^PC P-", n))    return(.gpl_entry("PC O", "Ether-PC"))
-  if (grepl("^PE O-|^PE P-", n))    return(.gpl_entry("PE O", "Ether-PE"))
-  if (grepl("^PG O-", n))           return(.gpl_entry("PG O", "Ether-PG"))
-  if (grepl("^MG O-", n))           return(.gl_entry("MG O",  "Ether-MG"))
+  # -- Ether lipids (MUST precede plain class checks) ------------------------
+  # Recognised in every common notation: "PC O-34:1", "PC(O-34:1)",
+  # "PC(P-16:0/20:4)", "PE P-38:4", and LipidSearch-style trailing e/p on a
+  # chain ("PC 16:0e/18:1", "PI 34:1p"). P- (plasmalogen) and O- (alkyl
+  # ether) species share one ether class ("PC O"); see .ether_info().
+  eth <- .ether_info(n)
+  if (eth$is_ether) {
+    base <- eth$base_class
+    full <- paste0("Ether-", base)
+    if (base %in% c("TG", "DG", "MG")) return(.gl_entry(paste(base, "O"), full))
+    return(.gpl_entry(paste(base, "O"), full))
+  }
+
+  # -- Lyso species written as "Lyso PC" / "LysoPE" ---------------------------
+  if (grepl("^Lyso ?(PC|PE|PI|PG|PS|PA)\\b", n, ignore.case = TRUE)) {
+    cls <- paste0("L", toupper(sub("^Lyso ?([A-Za-z]{2}).*$", "\\1", n,
+                                   ignore.case = TRUE)))
+    return(.gpl_entry(cls, cls))
+  }
+
+  # -- Sphingoid bases and their phosphates (before Cer/SM) ------------------
+  if (grepl("^(So1P|Sa1P|S1P|Sph1P|SPBP|SPB1P|dhS1P)([ (]|$)", n) ||
+      grepl("^sphing(osine|anine)[- ]?1-phosphate", n, ignore.case = TRUE))
+    return(.spl_entry("SPBP", "Sphingoid base 1-phosphate"))
+  if (grepl("^(So|Sa|SPB|Sph|SPH)([ (]|$)", n) ||
+      grepl("^sphing(osine|anine)\\b", n, ignore.case = TRUE))
+    return(.spl_entry("SPB", "Sphingoid base"))
 
   # -- PE-Ceramide (MUST precede plain PE) -----------------------------------
   if (grepl("^PE-Cer ", n))
@@ -139,6 +158,9 @@ utils::globalVariables(c(
     "^PI[ (]|^PI$"   = list("PI",    "PI"),
     "^PS[ (]|^PS[(]" = list("PS",    "PS"),
     "^PG[ (]|^PG$"   = list("PG",    "PG"),
+    "^CL[ (]|^CL$"   = list("CL",    "Cardiolipin"),
+    "^MLCL[ (]"      = list("MLCL",  "Monolysocardiolipin"),
+    "^BMP[ (]|^LBPA[ (]" = list("BMP", "Bis(monoacylglycero)phosphate"),
     "^PA[ (]|^PA$"   = list("PA",    "PA"),
     "^LPC[ (]"       = list("LPC",   "LPC"),
     "^LPE[ (]"       = list("LPE",   "LPE"),
@@ -176,10 +198,6 @@ utils::globalVariables(c(
                 LipidClass_Full          = "MGDG",
                 LipidCategory_LMAPS      = "Saccharolipids",
                 LipidCategory_functional = "Glycolipids"))
-
-  # -- Ether glycerolipids (before plain TG/DG) ------------------------------
-  if (grepl("^TG O-",       n))     return(.gl_entry("TG O", "Ether-TG"))
-  if (grepl("^DG O-|^DG[(]P-", n)) return(.gl_entry("DG O", "Ether-DG"))
 
   # -- Glycerolipids ----------------------------------------------------------
   # DAG/TAG/MAG are aliases used by some lipidomics tools
@@ -348,3 +366,47 @@ utils::globalVariables(c(
 
   invisible(NULL)
 }
+
+# -- Ether and internal-standard detection (0.3.0) -----------------------------
+
+#' Detect ether linkage in a lipid name
+#'
+#' Recognises "O-"/"P-" prefixes after the class ("PC O-34:1", "PC(O-34:1)",
+#' "PE(P-16:0/22:6)") and LipidSearch-style trailing "e"/"p" on a chain token
+#' ("PC 16:0e/18:1", "PI 34:1p"). A trailing "p" or a "P-" prefix marks a
+#' plasmalogen (alkenyl ether); "e" or "O-" marks an alkyl ether.
+#'
+#' @param n Character(1). Lipid name.
+#' @return list(is_ether, base_class, plasmalogen).
+#' @noRd
+.ether_info <- function(n) {
+  rx_cls <- "(LPC|LPE|LPS|LPG|LPI|LPA|PC|PE|PS|PG|PI|PA|TG|DG|MG)"
+  m <- regmatches(n, regexec(paste0("^", rx_cls, "[ (]+([OP])-[0-9]"), n))[[1L]]
+  if (length(m) == 3L)
+    return(list(is_ether = TRUE, base_class = m[[2L]], plasmalogen = m[[3L]] == "P"))
+  m <- regmatches(n, regexec(paste0("^", rx_cls, "[ (]+(?:[0-9]+:[0-9]+[/_])*",
+                                    "[0-9]+:[0-9]+([ep])(?![A-Za-z])"),
+                             n, perl = TRUE))[[1L]]
+  if (length(m) == 3L)
+    return(list(is_ether = TRUE, base_class = m[[2L]], plasmalogen = m[[3L]] == "p"))
+  list(is_ether = FALSE, base_class = NA_character_, plasmalogen = FALSE)
+}
+
+#' Regular expression for internal standards recognisable from the name
+#'
+#' Deuterium labels such as `(d7)`, `-d9`, `d7-`, `(2,2-d2)`; "ISTD";
+#' "internal standard"; "13C" labels; "(IS)". Never matches sphingoid-base
+#' prefixes such as "d18:1" (a colon follows the digits).
+#' @noRd
+.ISTD_RX <- paste0(
+  "\\([dD][0-9]{1,2}\\)|-[dD][0-9]{1,2}(?![0-9:])|\\[[dD][0-9]{1,2}\\]|",
+  "^[dD][0-9]{1,2}-|\\([0-9]+(?:,[0-9]+)*-[dD][0-9]+\\)|\\bISTD\\b|",
+  "(?i:internal[ _-]?standard)|\\b13C[0-9]*\\b|\\(IS\\)"
+)
+
+#' @noRd
+.is_istd_name <- function(x) grepl(.ISTD_RX, x, perl = TRUE)
+
+#' Lipid classes that are never tested as a set
+#' @noRd
+.UNANNOTATED <- c("Unknown", "Unclassified", "Ambiguous", "")

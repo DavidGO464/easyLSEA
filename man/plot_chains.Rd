@@ -19,7 +19,13 @@ plot_chains(
   tile_label = c("both", "n", "sig", "none"),
   trend_test = c("spearman", "lm", "none"),
   trend_x_step_length = 2L,
-  trend_x_step_unsat = 1L
+  trend_x_step_unsat = 1L,
+  level = c("molecular", "species"),
+  tile_weight = c("none", "abundance"),
+  sig_col = NULL,
+  adj_pval_col = "adj.P.Val",
+  lfc_cutoff = 0,
+  style = NULL
 )
 }
 \arguments{
@@ -35,10 +41,10 @@ plot_chains(
 points in trend plots (red = FDR sig, grey = NS) and to label
 significant counts in tile cells. Default: \code{0.05}.}
 
-\item{min_n_tile}{Integer(1). Minimum chain observations per class to
+\item{min_n_tile}{Integer(1). Minimum number of lipids per class to
 produce a tile plot. Default: \code{4L}.}
 
-\item{min_n_trend}{Integer(1). Minimum chain observations per class to
+\item{min_n_trend}{Integer(1). Minimum number of lipids per class to
 produce trend plots. Default: \code{5L}.}
 
 \item{smooth_method}{Character(1). Smoothing method for trend plots.
@@ -72,14 +78,11 @@ classes with many lipids).}
 \code{"n"} shows only the total; \code{"sig"} shows only significant;
 \code{"none"} shows no text.}
 
-\item{trend_test}{Character(1). Statistical test to annotate on trend plots.
-\code{"spearman"} (default) computes Spearman rank correlation between
-chain position (length or unsaturation) and logFC across individual lipids,
-reporting \eqn{\rho} and p-value. \code{"lm"} fits a weighted linear
-regression (weighted by n observations per position) and reports the slope
-\eqn{\beta} and p-value. \code{"none"} shows no statistical annotation.
-Note: these tests are computed on the individual lipid observations, not
-on the smoothed curve.}
+\item{trend_test}{Statistic annotated on trend plots, taken from
+\code{\link{chain_trends}}: \code{"spearman"} (default) shows Spearman's
+rho, \code{"lm"} the linear slope; both with the lipid-level permutation
+p-value and its FDR. \code{"none"} shows no annotation. The smoothing
+curve is a descriptive display and is not what is tested.}
 
 \item{trend_x_step_length}{Integer(1) or \code{NULL}. Step size for
 x-axis tick marks in chain length trend plots. Default: \code{2L}
@@ -91,6 +94,26 @@ ranges. When \code{NULL}, ggplot2 chooses breaks automatically.}
 x-axis tick marks in unsaturation trend plots. Default: \code{1L}
 (every double bond), suitable for the typical range of 0--8.
 When \code{NULL}, ggplot2 chooses breaks automatically.}
+
+\item{level}{\code{"molecular"} (default): the structure-aware analysis on
+the sn-2, N-acyl, single or individual acyl chains. \code{"species"}:
+sum composition (total carbons and double bonds), which also covers
+lipids whose names do not resolve individual chains.}
+
+\item{tile_weight}{\code{"none"} (default): plain mean log2FC per cell.
+\code{"abundance"}: mean weighted by linear abundance (2^AveExpr).}
+
+\item{sig_col}{Optional 0/1 or logical column marking significant lipids.
+By default significance is computed from \code{adj_pval_col} and
+\code{fdr_thresh}.}
+
+\item{adj_pval_col}{Adjusted p-value column used to colour lipids.}
+
+\item{lfc_cutoff}{Optional minimum absolute log2FC for a lipid to be
+marked significant. Default 0.}
+
+\item{style}{A style from \code{\link{lsea_style}}: colours, font, labels,
+legend.}
 }
 \value{
 Named list of \code{ggplot} objects with elements

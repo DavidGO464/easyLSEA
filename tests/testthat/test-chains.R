@@ -184,7 +184,7 @@ test_that(".parse_single() extracts chain from CE notation", {
 test_that("parse_lipid_chains() returns a list with parsed and summary", {
   result <- parse_lipid_chains(ANNOTATED)
   expect_type(result, "list")
-  expect_named(result, c("parsed", "summary", "wide"))
+  expect_true(all(c("parsed", "summary", "wide", "species", "trends") %in% names(result)))
 })
 
 test_that("parse_lipid_chains() parsed data.frame has chain columns", {
@@ -230,4 +230,125 @@ test_that("parse_lipid_chains() errors on missing class column", {
     parse_lipid_chains(df, class_col = "LipidClass"),
     "not found"
   )
+})
+
+
+# -- 0.3.0 ---------------------------------------------------------------------
+
+mk_chain <- function(nm, cls, fc = NULL) {
+  data.frame(LipidName = nm, LipidClass = cls,
+             logFC = if (is.null(fc)) seq(-1, 1, length.out = length(nm)) else fc,
+             adj.P.Val = 0.01, stringsAsFactors = FALSE)
+}
+
+test_that("20:0, 30:0 and 40:0 are not mistaken for lyso 0:0", {
+  d <- mk_chain(c("PC 16:0/20:0", "Cer d18:1/20:0", "Cer d18:1/C20:0", "PC 20:0/0:0"),
+                c("PC", "Cer", "Cer", "PC"))
+  s <- suppressMessages(parse_lipid_chains(d))$summary
+  expect_equal(s$status, c("parsed", "parsed", "parsed", "excluded_lyso_unresolved"))
+})
+
+test_that("the C prefix on acyl chains is accepted", {
+  d <- mk_chain(c("Cer d18:1/C16:0", "Cer d18:0/C24:1"), c("Cer", "Cer"))
+  p <- suppressMessages(parse_lipid_chains(d))$parsed
+  expect_equal(p$nacyl_cl, c(16L, 24L)); expect_equal(p$nacyl_cs, c(0L, 1L))
+})
+
+test_that("ether glycerophospholipids are analysed at sn-2; sum names are not", {
+  d <- mk_chain(c("PC O-16:0/20:4", "PC(P-18:0/22:6)", "PE O-18:1/18:2", "PC(O-34:1)", "TG O-16:0_18:1_18:2"),
+                c("PC O", "PC O", "PE O", "PC O", "TG O"))
+  r <- suppressMessages(parse_lipid_chains(d))
+  expect_equal(r$summary$status, c("parsed", "parsed", "parsed", "excluded_unresolved", "excluded_class"))
+  expect_equal(r$parsed$sn2_cl, c(20L, 22L, 18L)); expect_equal(r$parsed$sn2_cs, c(4L, 6L, 2L))
+})
+
+test_that("sn-position evidence distinguishes '/' from '_'", {
+  d <- mk_chain(c("PC 16:0/20:4", "PC 16:0_20:4", "PC 34:1"), rep("PC", 3))
+  s <- suppressMessages(parse_lipid_chains(d))$summary
+  expect_equal(s$sn_position, c("stated", "assumed", NA))
+})
+
+test_that("sum composition is derived for sum and resolved names", {
+  f <- function(x) unname(easyLSEA:::.sum_composition(x))
+  expect_equal(f("PC 34:1"), c(34L, 1L))
+  expect_equal(f("PC 16:0/18:1"), c(34L, 1L))
+  expect_equal(f("SM d18:1/16:0"), c(34L, 1L))
+  expect_equal(f("Cer d18:1/C24:0"), c(42L, 1L))
+  expect_equal(f("TG 16:0_18:1_18:2"), c(52L, 3L))
+  expect_equal(f("PC(O-34:1)"), c(34L, 1L))
+  expect_equal(f("PC(P-34:1)"), c(34L, 2L))     # vinyl-ether bond counted
+  expect_equal(f("PC(O-34:2) | PC(P-34:1)"), c(34L, 2L))
+  expect_equal(f("DG 30:0 (14:0/16:0/0:0)"), c(30L, 0L))
+  expect_true(all(is.na(f("Cholesterol"))))
+})
+
+test_that("trend test recovers a known slope and is lipid-level", {
+  set.seed(3)
+  cl <- rep(seq(14, 26, 2), each = 4)
+  d <- mk_chain(paste0("Cer d18:1/", cl, ":0 v", seq_along(cl)), "Cer",
+                fc = 0.2 * (cl - 20) + rnorm(length(cl), sd = 0.3))
+  d$LipidName <- sub(" v[0-9]+$", "", d$LipidName); d$.lipid_id <- paste0("id", seq_along(cl))
+  r <- suppressMessages(parse_lipid_chains(d))
+  tr <- r$trends[r$trends$level == "molecular" & r$trends$axis == "length", ]
+  expect_equal(tr$n_lipids, length(cl))
+  expect_gt(tr$spearman_rho, 0.8); expect_lt(tr$perm_pval, 0.01)
+  expect_true(tr$slope_ci_low < 0.2 && tr$slope_ci_high > 0.2)
+  # TG: three chains per lipid, permutation keeps lipids intact -> n_lipids counts lipids
+  tg <- mk_chain(paste0("TG 16:0_18:1_", seq(14, 24, 2), ":0"), "TG")
+  rt <- suppressMessages(parse_lipid_chains(tg))$trends
+  mol <- rt[rt$level == "molecular" & rt$axis == "length", ]
+  expect_equal(mol$n_lipids, 6L); expect_equal(mol$n_chain_obs, 18L)
+  expect_true(is.na(mol$slope_ci_low))
+})
+
+test_that("trend test is calibrated under the null", {
+  skip_on_cran()
+  set.seed(11)
+  cl <- rep(seq(14, 26, 2), each = 3)
+  p <- vapply(1:200, function(i) {
+    d <- mk_chain(paste0("SM d18:1/", cl, ":0"), "SM", fc = rnorm(length(cl)))
+    d$.lipid_id <- paste0("id", seq_along(cl))
+    df <- data.frame(d, chain_type = "nacyl", analysis_chain_cl = cl,
+                     analysis_chain_cs = rep(0:2, 7))
+    tr <- chain_trends(list(parsed = df, species = NULL), n_perm = 199L, seed = i, verbose = FALSE)
+    tr$perm_pval[tr$axis == "length"]
+  }, numeric(1))
+  expect_lt(mean(p < 0.05), 0.10); expect_gt(mean(p < 0.05), 0.01)
+})
+
+test_that("lipid significance in chain plots comes from adj.P.Val and fdr_thresh", {
+  cl <- rep(seq(14, 24, 2), 2)
+  d <- mk_chain(paste0("Cer d18:", rep(0:1, each = 6), "/", cl, ":0"), "Cer")
+  d$adj.P.Val <- rep(c(1e-6, 0.5), 6)
+  r <- suppressMessages(parse_lipid_chains(d))
+  pl <- suppressMessages(plot_chains(r, fdr_thresh = 0.05))
+  expect_true(all(c("tile_Cer", "trend_length_Cer") %in% names(pl)))
+  lab <- pl$trend_length_Cer$data$sig_label
+  expect_equal(sum(lab == "FDR < 0.05"), 6L)
+  sp <- suppressMessages(plot_chains(r, level = "species"))
+  expect_true("tile_species_Cer" %in% names(sp))
+})
+
+test_that("structure-defined sets test features within their parent group", {
+  set.seed(5)
+  sn2 <- rep(c("16:0", "18:1", "20:4", "22:6"), each = 6)
+  nm <- c(paste0("PC ", rep(c("16:0", "18:0", "18:1"), 8), "/", sn2, " #", 1:24),
+          paste0("PE 36:", 1:8), paste0("SM d18:1/", seq(14, 28, 2), ":0"))
+  d <- data.frame(LipidName = sub(" #[0-9]+$", "", nm), logFC = rnorm(length(nm), sd = 0.3),
+                  P.Value = runif(length(nm)), stringsAsFactors = FALSE)
+  d$LipidName <- make.unique(d$LipidName, sep = " ID")
+  pufa <- grepl("/(20:4|22:6)", d$LipidName)
+  d$logFC[pufa] <- d$logFC[pufa] + 2
+  prep <- prepare_lipids(d, dedup = "none", collapse_identical = FALSE, verbose = FALSE)
+  st <- run_structure_sets(prep, engine = "ks", rank_metric = "logFC", n_perm = 50L)
+  expect_true(all(c("Parent", "Feature", "Group", "Size", "Background_size",
+                    "FDR_primary", "Significant") %in% names(st$combined)))
+  hit <- st$combined[st$combined$Parent == "PC" & st$combined$Group == "polyunsaturated", ]
+  expect_equal(hit$Size, 12L); expect_equal(hit$Background_size, 12L)
+  expect_true(hit$Significant); expect_match(hit$Feature, "sn-2")
+  expect_equal(st$combined$FDR_primary, p.adjust(st$combined$P_primary, "BH"))
+  expect_s3_class(plot_structure_sets(st), "ggplot")
+  expect_equal(easyLSEA:::.sphingoid_base("SM d18:1/16:0"), "d18:1")
+  expect_equal(easyLSEA:::.sphingoid_base("Cer 18:0;O2/24:0"), "d18:0")
+  expect_true(is.na(easyLSEA:::.sphingoid_base("SM 34:1")))
 })

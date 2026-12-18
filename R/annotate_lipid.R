@@ -499,7 +499,7 @@ annotate_lipid <- function(molecules,
     chains_str         <- sub("^[OP]-", "", chains_str)
   }
 
-  chain_parts <- trimws(strsplit(chains_str, "/")[[1]])
+  chain_parts <- trimws(strsplit(chains_str, "[/_]")[[1]])
   chain_parts <- chain_parts[seq_len(min(length(chain_parts), 4))]
 
   # FIX 4: Remove empty chain positions (0:0) — present in DG/TG from some software

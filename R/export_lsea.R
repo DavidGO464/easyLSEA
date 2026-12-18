@@ -22,7 +22,12 @@
 #'   \code{<prefix>_<YYYY-MM-DD_HHMM>/}. Default: \code{"easyLSEA"}.
 #' @param format Character vector. One or more of \code{"csv"},
 #'   \code{"excel"}, \code{"pdf"}, \code{"png"}, \code{"html"}.
-#'   Default: \code{c("csv", "excel", "pdf")}.
+#'   Default: \code{c("csv", "excel", "pdf")}. PDFs are written with
+#'   \code{cairo_pdf()} where it works, otherwise with the Quartz PDF device
+#'   on macOS (\code{cairo_pdf()} needs XQuartz there) and with \code{pdf()}
+#'   elsewhere. Force one with
+#'   \code{options(easyLSEA.pdf_device = "cairo")} (or \code{"quartz"},
+#'   \code{"pdf"}).
 #' @param overwrite Logical(1). If \code{TRUE}, an existing output folder with
 #'   the same name is overwritten. Default: \code{FALSE}.
 #' @param plot_width Numeric(1) or \code{NULL}. Plot width in inches. If
@@ -154,12 +159,21 @@ export_lsea <- function(
     dir.create(tbl_dir, showWarnings = FALSE)
 
     tables <- list(
-      lsea_results_ks     = if (!is.null(lsea_slot$ks))       lsea_slot$ks,
-      lsea_results_fgsea  = if (!is.null(lsea_slot$fgsea))    lsea_slot$fgsea,
-      lsea_combined       = if (!is.null(lsea_slot$combined))  lsea_slot$combined,
-      chain_results       = if (!is.null(chains_slot$summary)) chains_slot$summary,
-      chain_parsed        = if (!is.null(chains_slot$parsed))  chains_slot$parsed,
-      chain_wide          = if (!is.null(chains_slot$wide))    chains_slot$wide
+      lsea_combined            = lsea_slot$combined,
+      lipid_table              = result$lipid_table,
+      lsea_results_ks          = lsea_slot$ks,
+      lsea_results_fgsea       = lsea_slot$fgsea,
+      lsea_results_camera      = lsea_slot$camera,
+      lsea_camera_sensitivity  = lsea_slot$camera_sensitivity,
+      lsea_set_membership      = .set_membership(lsea_slot),
+      qc_removed               = result$qc$removed,
+      qc_identical_statistics  = result$qc$identical,
+      analysed_lipids          = result$input$data,
+      chain_results            = chains_slot$summary,
+      chain_parsed             = chains_slot$parsed,
+      chain_wide               = chains_slot$wide,
+      chain_trends             = chains_slot$trends,
+      structure_sets           = result$structure$combined
     )
     tables <- Filter(Negate(is.null), tables)
 
@@ -171,6 +185,29 @@ export_lsea <- function(
 
     if (verbose)
       message("  CSV: ", length(tables), " table(s) -> tables/")
+
+    # Reproducibility files
+    if (inherits(result, "easyLSEA_result") && !is.null(result$meta$params)) {
+      mt <- file.path(out_dir, "methods.txt")
+      writeLines(c(methods_text(result, "en"), "", "---- Espa\u00f1ol ----", "",
+                   methods_text(result, "es")), mt, useBytes = TRUE)
+      rp <- file.path(out_dir, "reproduce.R")
+      reproduce_script(result, data_path = "input_data.csv", file = rp)
+      si <- file.path(out_dir, "sessionInfo.txt")
+      writeLines(c(paste("input_sha256:", result$meta$input_sha256), "",
+                   utils::capture.output(utils::sessionInfo())), si)
+      created_files <- c(created_files, mt, rp, si)
+      if (requireNamespace("jsonlite", quietly = TRUE)) {
+        pj <- file.path(out_dir, "parameters.json")
+        writeLines(jsonlite::toJSON(
+          list(parameters = result$meta$params, versions = result$meta$versions,
+               input_sha256 = result$meta$input_sha256,
+               qc_counts = as.list(result$qc$counts)),
+          auto_unbox = TRUE, pretty = TRUE, null = "null", force = TRUE), pj)
+        created_files <- c(created_files, pj)
+      }
+      if (verbose) message("  Reproducibility: methods.txt, reproduce.R, sessionInfo.txt")
+    }
   }
 
   # -- Excel export -----------------------------------------------------------
@@ -197,9 +234,15 @@ export_lsea <- function(
                              widths = "auto")
     }
 
+    .add_sheet(wb, "LSEA_combined",lsea_slot$combined)
+    .add_sheet(wb, "Lipid_table",  result$lipid_table)
     .add_sheet(wb, "LSEA_KS",      lsea_slot$ks)
     .add_sheet(wb, "LSEA_fgsea",   lsea_slot$fgsea)
-    .add_sheet(wb, "LSEA_combined",lsea_slot$combined)
+    .add_sheet(wb, "LSEA_camera",  lsea_slot$camera)
+    .add_sheet(wb, "camera_sensitivity", lsea_slot$camera_sensitivity)
+    .add_sheet(wb, "Structure_sets", result$structure$combined)
+    .add_sheet(wb, "QC_removed",   result$qc$removed)
+    .add_sheet(wb, "Chain_trends", chains_slot$trends)
     .add_sheet(wb, "Chain_summary", chains_slot$summary)
     .add_sheet(wb, "Chain_parsed",  chains_slot$parsed)
     .add_sheet(wb, "Chain_wide",    chains_slot$wide)
@@ -208,15 +251,22 @@ export_lsea <- function(
     openxlsx::addWorksheet(wb, "Metadata")
     if (inherits(result, "easyLSEA_result")) {
       meta_df <- data.frame(
-        Field = c("Date", "Case", "Reference", "Engine",
-                  "Annotator", "N_lipids"),
+        Field = c("Date", "Case", "Reference", "Engines run", "Primary engine",
+                  "Rank metric", "FDR threshold", "Annotator", "Input lipids",
+                  "Analysed lipids", "easyLSEA version", "Input SHA-256"),
         Value = c(
           format(result$meta$date, "%Y-%m-%d %H:%M"),
           result$meta$case_lbl,
           result$meta$ref_lbl,
           result$meta$engine,
-          result$meta$annotator,
-          as.character(result$meta$n_lipids)
+          result$meta$primary_engine,
+          result$lsea$params$rank_metric,
+          as.character(result$meta$fdr_thresh),
+          result$meta$params$annotator,
+          as.character(result$meta$n_lipids),
+          as.character(result$meta$n_analysed),
+          as.character(result$meta$versions$easyLSEA),
+          as.character(result$meta$input_sha256)
         ),
         stringsAsFactors = FALSE
       )
@@ -239,7 +289,10 @@ export_lsea <- function(
 
     # Subdirectory routing: lsea/ | chains/tile/ | chains/trend/
     .plot_subdir <- function(name) {
-      if (grepl("^bubble.*01_Class",      name)) file.path(plt_dir, "lsea", "01_Class")
+      if (grepl("^structure_", name)) file.path(plt_dir, "structure")
+      else if (grepl("^running_sum", name)) file.path(plt_dir, "lsea", "running_sum")
+      else if (grepl("^barplot", name)) file.path(plt_dir, "lsea")
+      else if (grepl("^bubble.*01_Class",      name)) file.path(plt_dir, "lsea", "01_Class")
       else if (grepl("^bubble.*02_LMAPS", name)) file.path(plt_dir, "lsea", "02_LMAPS")
       else if (grepl("^bubble.*03_Func",  name)) file.path(plt_dir, "lsea", "03_Functional")
       else if (grepl("^dist.*01_Class",   name)) file.path(plt_dir, "lsea", "01_Class")
@@ -255,7 +308,8 @@ export_lsea <- function(
     # Build named list: lsea plots + chain plots
     lsea_plots   <- if (!is.null(plots_slot$lsea))   plots_slot$lsea   else list()
     chain_plots  <- if (!is.null(plots_slot$chains)) plots_slot$chains else list()
-    all_plots    <- Filter(Negate(is.null), c(lsea_plots, chain_plots))
+    struct_plots <- if (!is.null(plots_slot$structure)) plots_slot$structure else list()
+    all_plots    <- Filter(Negate(is.null), c(lsea_plots, chain_plots, struct_plots))
 
     if (length(all_plots) == 0L && verbose) {
       message("  Plots: none available (run easyLSEA with plots = TRUE)")
@@ -306,18 +360,23 @@ export_lsea <- function(
             else 8                                    # full dist
           } else 6                                   # fallback default
 
+          before <- grDevices::dev.cur()
           if (dev == "pdf") {
-            grDevices::pdf(path, width = w, height = h)
+            .open_pdf(path, width = w, height = h)
           } else {
             grDevices::png(path, width = w, height = h,
                            units = "in", res = plot_dpi)
           }
+          if (grDevices::dev.cur() == before)
+            stop("the graphics device could not be opened", call. = FALSE)
+          opened <- grDevices::dev.cur()
           print(plt)
-          grDevices::dev.off()
+          grDevices::dev.off(opened)
           created_files <- c(created_files, path)
           n_saved <- n_saved + 1L
         }, error = function(e) {
-          grDevices::dev.off()
+          if (exists("opened", inherits = FALSE) && opened %in% grDevices::dev.list())
+            grDevices::dev.off(opened)
           warning("Could not save plot '", plt_name, "': ",
                   conditionMessage(e), call. = FALSE)
         })
@@ -340,7 +399,8 @@ export_lsea <- function(
              "Install with: install.packages('", pkg, "')", call. = FALSE)
     }
 
-    html_path <- file.path(out_dir, "report.html")
+    html_path <- file.path(normalizePath(out_dir, winslash = "/", mustWork = TRUE),
+                           "report.html")
 
     # Build the report inline (no external .Rmd template needed)
     rmd_content <- .build_report_rmd(result)
@@ -352,7 +412,8 @@ export_lsea <- function(
         input       = rmd_tmp,
         output_file = html_path,
         quiet       = !verbose,
-        envir       = new.env(parent = globalenv())
+        envir       = list2env(list(result_data = result),
+                               envir = new.env(parent = globalenv()))
       )
       created_files <- c(created_files, html_path)
       if (verbose) message("  HTML: report.html")
@@ -377,73 +438,122 @@ export_lsea <- function(
 
 #' @noRd
 .build_report_rmd <- function(result) {
-
-  meta <- if (inherits(result, "easyLSEA_result")) result$meta else list()
-
-  header <- paste0(
+  paste0(
     '---\n',
-    'title: "easyLSEA Report"\n',
+    'title: "easyLSEA report"\n',
     'date: "', format(Sys.Date(), "%Y-%m-%d"), '"\n',
     'output:\n',
     '  html_document:\n',
     '    toc: true\n',
     '    toc_float: true\n',
-    '    theme: flatly\n',
-    '---\n\n'
-  )
-
-  intro <- paste0(
+    '---\n\n',
     '```{r setup, include=FALSE}\n',
-    'knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)\n',
+    'knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE,\n',
+    '                      fig.width = 8, fig.height = 5, dpi = 96)\n',
+    'r <- result_data\n',
+    'is_res <- inherits(r, "easyLSEA_result")\n',
+    'fmt <- function(d) { for (k in names(d)) if (is.numeric(d[[k]]) && !is.integer(d[[k]]))\n',
+    '  d[[k]] <- formatC(d[[k]], digits = 3, format = "g"); d }\n',
+    'show <- function(p) if (!is.null(p)) print(p)\n',
     '```\n\n',
-    '## Analysis summary\n\n',
-    if (!is.null(meta$case_lbl))
-      paste0('**Comparison:** ', meta$case_lbl, ' vs ', meta$ref_lbl, '\n\n')
-    else '',
-    if (!is.null(meta$date))
-      paste0('**Date:** ', format(meta$date, "%Y-%m-%d %H:%M"), '\n\n')
-    else '',
-    if (!is.null(meta$engine))
-      paste0('**Engine:** ', meta$engine, '\n\n')
-    else ''
-  )
-
-  lsea_section <- '## LSEA results\n\n'
-  lsea_slot    <- if (inherits(result, "easyLSEA_result")) result$lsea
-  else result$lsea
-
-  if (!is.null(lsea_slot$ks) && nrow(lsea_slot$ks) > 0L) {
-    lsea_section <- paste0(
-      lsea_section,
-      '### KS enrichment\n\n',
-      '```{r}\n',
-      'ks_tbl <- result_data$lsea$ks\n',
-      'knitr::kable(ks_tbl[order(ks_tbl$KS_pval), ],\n',
-      '             digits = 4, row.names = FALSE)\n',
-      '```\n\n'
-    )
-  }
-
-  chain_section <- ''
-  chains_slot   <- if (inherits(result, "easyLSEA_result")) result$chains
-  else result$chains
-
-  if (!is.null(chains_slot$summary) && nrow(chains_slot$summary) > 0L) {
-    chain_section <- paste0(
-      '## Chain analysis\n\n',
-      '```{r}\n',
-      'knitr::kable(result_data$chains$summary,\n',
-      '             digits = 4, row.names = FALSE)\n',
-      '```\n\n'
-    )
-  }
-
-  session_section <- paste0(
+    '## Summary\n\n',
+    '```{r}\n',
+    'if (is_res) print(r)\n',
+    '```\n\n',
+    '## Quality control\n\n',
+    '```{r}\n',
+    'if (is_res && !is.null(r$qc)) knitr::kable(data.frame(Step = names(r$qc$counts),\n',
+    '  Lipids = as.integer(r$qc$counts)), row.names = FALSE)\n',
+    '```\n\n',
+    '## Lipid set enrichment\n\n',
+    '```{r}\n',
+    'cmb <- r$lsea$combined\n',
+    'keep <- intersect(c("Level", "Group", "Size", "Direction", "P_primary", "FDR_primary",\n',
+    '                    "Significant", "NES", "DirectionalScore", "Concordance"), names(cmb))\n',
+    'if (!is.null(cmb)) knitr::kable(fmt(cmb[, keep]), row.names = FALSE)\n',
+    '```\n\n',
+    '```{r}\n',
+    'if (is_res) { show(r$plots$lsea$bubble_01_Class); show(r$plots$lsea$dist_01_Class) }\n',
+    '```\n\n',
+    '## Chain trends\n\n',
+    '```{r}\n',
+    'tr <- r$chains$trends\n',
+    'if (!is.null(tr) && nrow(tr)) knitr::kable(fmt(tr[order(tr$FDR), ]), row.names = FALSE)\n',
+    '```\n\n',
+    '## Structure-defined sets\n\n',
+    '```{r, fig.height = 6}\n',
+    'st <- if (is_res) r$structure$combined else NULL\n',
+    'if (!is.null(st) && nrow(st)) {\n',
+    '  keep <- intersect(c("Set", "Feature", "Size", "Background_size", "Direction",\n',
+    '                      "P_primary", "FDR_primary", "Significant"), names(st))\n',
+    '  print(knitr::kable(fmt(st[, keep]), row.names = FALSE))\n',
+    '  show(r$plots$structure$structure_sets)\n',
+    '}\n',
+    '```\n\n',
+    '## Methods\n\n',
+    '```{r, results = "asis"}\n',
+    'if (is_res && !is.null(r$meta$params)) cat(methods_text(r))\n',
+    '```\n\n',
     '## Session info\n\n',
     '```{r}\n',
     'sessionInfo()\n',
     '```\n'
   )
+}
 
-  paste0(header, intro, lsea_section, chain_section, session_section)
+#' Long-format set membership (one row per set member)
+#' @noRd
+.set_membership <- function(lsea_slot) {
+  if (is.null(lsea_slot$sets)) return(NULL)
+  do.call(rbind, lapply(names(lsea_slot$sets), function(lv)
+    do.call(rbind, lapply(names(lsea_slot$sets[[lv]]), function(g)
+      data.frame(Level = lv, Group = g, Lipid = lsea_slot$sets[[lv]][[g]],
+                 stringsAsFactors = FALSE)))))
+}
+
+
+# ---- PDF device -------------------------------------------------------------
+# cairo_pdf() draws every character, but on macOS it needs XQuartz, which most
+# Mac users do not have; there the built-in Quartz PDF device is used, and
+# grDevices::pdf() is the last resort. The choice can be forced with
+# options(easyLSEA.pdf_device = "cairo" | "quartz" | "pdf").
+.easyLSEA_cache <- new.env(parent = emptyenv())
+
+.is_macos <- function() identical(unname(Sys.info()[["sysname"]]), "Darwin")
+
+.device_works <- function(type) {
+  if (type == "quartz" && !.is_macos()) return(FALSE)
+  f <- tempfile(fileext = ".pdf")
+  on.exit(unlink(f), add = TRUE)
+  before <- grDevices::dev.cur()
+  ok <- tryCatch(suppressWarnings({
+    if (type == "cairo") grDevices::cairo_pdf(f, width = 2, height = 2)
+    else grDevices::quartz(type = "pdf", file = f, width = 2, height = 2)
+    if (grDevices::dev.cur() == before) FALSE else {
+      graphics::plot.new()
+      grDevices::dev.off()
+      file.exists(f) && file.size(f) > 0
+    }
+  }), error = function(e) FALSE)
+  isTRUE(ok)
+}
+
+.pdf_backend <- function() {
+  forced <- getOption("easyLSEA.pdf_device")
+  if (!is.null(forced))
+    return(match.arg(forced, c("cairo", "quartz", "pdf")))
+  if (is.null(.easyLSEA_cache$pdf_backend))
+    .easyLSEA_cache$pdf_backend <-
+      if (.device_works("cairo")) "cairo"
+      else if (.device_works("quartz")) "quartz"
+      else "pdf"
+  .easyLSEA_cache$pdf_backend
+}
+
+.open_pdf <- function(path, width, height) {
+  switch(.pdf_backend(),
+    cairo  = grDevices::cairo_pdf(path, width = width, height = height),
+    quartz = grDevices::quartz(type = "pdf", file = path, width = width, height = height),
+    pdf    = grDevices::pdf(path, width = width, height = height, useDingbats = FALSE))
+  invisible(path)
 }

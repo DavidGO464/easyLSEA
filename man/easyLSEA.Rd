@@ -2,148 +2,200 @@
 % Please edit documentation in R/easyLSEA.R
 \name{easyLSEA}
 \alias{easyLSEA}
-\title{Lipid Set Enrichment Analysis — full pipeline}
+\title{Lipid Set Enrichment Analysis: full pipeline}
 \usage{
 easyLSEA(
-  data,
+  data = NULL,
   lipid_col = "LipidName",
   fc_col = "logFC",
   pval_col = "P.Value",
+  t_col = "t",
+  aveexpr_col = "AveExpr",
+  adj_pval_col = "adj.P.Val",
+  class_col = NULL,
+  istd_col = NULL,
   case_lbl = "Case",
   ref_lbl = "Reference",
-  engine = c("both", "ks", "fgsea"),
+  engine = c("both", "fgsea", "ks"),
+  primary_engine = NULL,
+  rank_metric = c("auto", "t", "signed_logp", "pi", "logFC", "pi_value"),
+  ks_stat = c("rank_metric", "logFC"),
+  fdr_thresh = 0.05,
+  p_adjust_scope = c("level", "global"),
   annotator = c("internal", "lipidAnnotator"),
+  ether = c("separate", "merge"),
+  dedup = c("max_abundance", "first", "mean", "none"),
+  collapse_identical = TRUE,
+  keep_unannotated_in_background = FALSE,
   run_chains = TRUE,
+  structure_sets = TRUE,
   min_rank = "E",
   group_cols = NULL,
-  min_n = 3L,
+  min_n = 5L,
   n_perm = 2000L,
   fgsea_nperm = 10000L,
+  expr = NULL,
+  samples = NULL,
+  sample_group_col = "Group",
+  sample_id_col = NULL,
+  covariates = NULL,
+  camera_sensitivity = c(0, 0.01, 0.05, 0.1),
   plots = TRUE,
   bubble_label = c("FDR", "DS", "NES", "n"),
+  style = NULL,
   output = c("combined", "separate"),
   seed = 42L,
   verbose = TRUE
 )
 }
 \arguments{
-\item{data}{A \code{data.frame} with at least a lipid name column and
-a numeric fold-change column. Additional columns (p-values,
-confidence ranks, abundance) are used when present.}
+\item{data}{DE table (DE-table mode), or optional lipid annotations to
+merge by \code{lipid_col} in sample mode (e.g. class or ISTD flags).}
 
-\item{lipid_col}{Character(1). Name of the lipid identifier column.
-Default: \code{"LipidName"}.}
+\item{lipid_col, fc_col}{Names of the lipid-name and log2 fold-change
+columns.}
 
-\item{fc_col}{Character(1). Name of the log2 fold-change column.
-Default: \code{"logFC"}.}
+\item{pval_col, t_col, aveexpr_col, adj_pval_col}{Names of the raw p-value,
+moderated t, average log2 abundance and adjusted p-value columns. Each is
+used only if present; set to \code{NULL} to ignore.}
 
-\item{pval_col}{Character(1) or \code{NULL}. Name of the raw p-value
-column. Used to compute the pi-value rank metric for fgsea.
-Default: \code{"P.Value"}.}
+\item{class_col}{Optional column with a lipid class assigned upstream
+(e.g. lipidr's \code{Class}). When given, it is used instead of the
+built-in annotator, after the internal-standard and ether checks. Rows
+where it is empty keep the built-in annotation.}
 
-\item{case_lbl}{Character(1). Label for the case group, used in output
-tables and plot titles. Default: \code{"Case"}.}
+\item{istd_col}{Optional logical column flagging internal standards (e.g.
+lipidr's \code{istd}). If \code{NULL}, a column named \code{istd},
+\code{is_istd} or \code{ISTD} is used when present. Names are always
+checked as well.}
 
-\item{ref_lbl}{Character(1). Label for the reference group.
-Default: \code{"Reference"}.}
+\item{case_lbl, ref_lbl}{Group labels used in directions.}
 
-\item{engine}{Character(1). Enrichment engine: \code{"ks"},
-\code{"fgsea"}, or \code{"both"}. Default: \code{"both"}.}
+\item{engine}{Which rank-based engines to run: \code{"both"} (KS and
+fgsea), \code{"fgsea"} or \code{"ks"}.}
 
-\item{annotator}{Character(1). Lipid annotation method:
-\code{"internal"} (built-in regex classifier) or
-\code{"lipidAnnotator"} (requires optional package).
-Default: \code{"internal"}.}
+\item{primary_engine}{Engine whose FDR decides significance:
+\code{"fgsea"}, \code{"ks"} or \code{"camera"}. \code{NULL} (default):
+camera when sample-level data are given, otherwise fgsea if it runs,
+otherwise KS. It must be an engine that runs.}
 
-\item{run_chains}{Logical(1). Whether to run fatty acid chain analysis
-in addition to LSEA. Default: \code{TRUE}.}
+\item{rank_metric}{Ranking statistic: \code{"auto"} (moderated t when
+available, else signed -log10 p, else log2FC), \code{"t"},
+\code{"signed_logp"} (sign(log2FC) x -log10 p), \code{"pi"} (Xiao's
+pi-value, log2FC x -log10 p) or \code{"logFC"}. \code{"pi_value"} is a
+deprecated alias of \code{"signed_logp"} (the 0.2.1 metric).}
 
-\item{min_rank}{Character(1). Minimum confidence rank for chain analysis.
-Ranks are ordered \code{A > B > C > D > E > P}. Lipids with rank lower
-than \code{min_rank} (and rank \code{"P"} or \code{NA}) are excluded
-from chain parsing. Default: \code{"E"} (include all except P and NA).
-Only used when \code{run_chains = TRUE} and a rank column is present.}
+\item{ks_stat}{Values compared by the KS test: \code{"rank_metric"}
+(default, the same list fgsea ranks) or \code{"logFC"} (0.2.1).}
 
-\item{group_cols}{Character vector. Grouping columns to test in LSEA.
-If \code{NULL} (default), uses the three standard levels:
-\code{LipidClass}, \code{LipidCategory_LMAPS},
-\code{LipidCategory_functional}.}
+\item{fdr_thresh}{FDR threshold for every significance call.}
 
-\item{min_n}{Integer(1). Minimum set size to test. Default: \code{3L}.}
+\item{p_adjust_scope}{\code{"level"} (default): Benjamini-Hochberg within
+each level and engine; \code{"global"}: across all levels of an engine.}
 
-\item{n_perm}{Integer(1). KS permutations for \code{DS_perm_pval}.
-Default: \code{2000L}.}
+\item{annotator}{\code{"internal"} (built-in classifier) or
+\code{"lipidAnnotator"} (full LIPID MAPS parser, \code{annotate_lipid()}).}
 
-\item{fgsea_nperm}{Integer(1). fgsea Monte Carlo permutations.
-Default: \code{10000L}.}
+\item{ether}{\code{"separate"} (default): ether lipids form their own
+classes, because they are made by a distinct, peroxisome-dependent
+pathway. \code{"merge"}: ether lipids are pooled with their diacyl class.}
 
-\item{plots}{Logical(1). Whether to generate \pkg{ggplot2} objects.
-Set to \code{FALSE} to skip plotting and reduce runtime.
-Default: \code{TRUE}.}
+\item{dedup}{Policy for repeated measurements of the same lipid:
+\code{"max_abundance"} (default) keeps the row with the highest average
+abundance; \code{"first"} keeps the first row; \code{"mean"} averages the
+numeric columns (averaged p-values are not valid p-values, so use this
+only with \code{rank_metric = "logFC"} or \code{"t"});
+\code{"none"} keeps every row. Rows are never chosen by p-value.}
 
-\item{bubble_label}{Character vector. Which statistics to show next to
-each bubble in the LSEA bubble plots. Any subset of \code{"FDR"},
-\code{"DS"} (KS only), \code{"NES"} (fgsea only), and \code{"n"}.
-Use fewer to shorten labels. Default: all four.}
+\item{collapse_identical}{Logical. Collapse features whose statistics are
+identical (log2FC and at least one of p-value, t or average abundance).}
 
-\item{output}{Character(1). Return format when both modules run:
-\code{"combined"} returns a single \code{easyLSEA_result};
-\code{"separate"} returns a named list with elements \code{lsea}
-and \code{chains}. Default: \code{"combined"}.}
+\item{keep_unannotated_in_background}{Logical. Keep unannotated features in
+the ranked list (never as a set). Default \code{FALSE}.}
 
-\item{seed}{Integer(1) or \code{NULL}. RNG seed for reproducibility.
-Passed to \code{\link[withr]{with_seed}} — does not alter the
-user's global RNG state. Default: \code{42L}.}
+\item{run_chains}{Run the chain analysis.}
 
-\item{verbose}{Logical(1). Print progress messages. Default: \code{TRUE}.}
+\item{structure_sets}{Also test structure-defined sets
+(\code{\link{run_structure_sets}}); needs \code{run_chains = TRUE}.}
+
+\item{min_rank}{Minimum identification confidence rank for chain analysis.}
+
+\item{group_cols}{Levels to test (default: class, LIPID MAPS category,
+functional category).}
+
+\item{min_n}{Minimum set size (default 5). Sets with 3-4 lipids give
+unstable p-values.}
+
+\item{n_perm, fgsea_nperm}{See \code{\link{run_lsea}}.}
+
+\item{expr}{Sample mode: numeric matrix or data.frame of log2 abundances,
+rows = lipids (row names = lipid names), columns = samples.}
+
+\item{samples}{Sample mode: data.frame with one row per column of
+\code{expr}, in the same order or with a \code{sample_id_col}.}
+
+\item{sample_group_col}{Column of \code{samples} holding the group; must
+contain \code{case_lbl} and \code{ref_lbl}.}
+
+\item{sample_id_col}{Optional column of \code{samples} matching
+\code{colnames(expr)}.}
+
+\item{covariates}{Optional columns of \code{samples} added to the limma
+design (e.g. batch, sex).}
+
+\item{camera_sensitivity}{Correlations for a \code{limma::cameraPR}
+sensitivity analysis on the moderated t (DE-table mode; needs
+\code{t_col}). \code{NULL} skips it.}
+
+\item{plots}{Build ggplot2 objects.}
+
+\item{bubble_label}{Statistics printed beside bubbles.}
+
+\item{style}{A plot style from \code{\link{lsea_style}}, applied to every
+plot (colours, font, legend). Per-plot titles and axis labels are better
+set when re-drawing a single plot.}
+
+\item{output}{\code{"combined"} (an \code{easyLSEA_result}) or
+\code{"separate"} (list of \code{lsea} and \code{chains}).}
+
+\item{seed}{RNG seed (used through \code{withr::with_seed}).}
+
+\item{verbose}{Logical. Print a short QC summary.}
 }
 \value{
-An object of class \code{easyLSEA_result}: a named list with
-five slots.
-\describe{
-\item{\code{$meta}}{Named list: call, date, labels, engine, counts.}
-\item{\code{$lsea}}{Named list: \code{results} (data.frame with KS
-and/or fgsea statistics), \code{combined} (merged table with
-Convergence column).}
-\item{\code{$chains}}{Named list: \code{parsed} and \code{summary}
-from \code{\link{parse_lipid_chains}}, or \code{NULL} if
-\code{run_chains = FALSE}.}
-\item{\code{$plots}}{Named list of \code{ggplot} objects, or
-\code{NULL} if \code{plots = FALSE}.}
-\item{\code{$input}}{Named list: \code{data} (annotated input),
-\code{group_cols}.}
-}
-When \code{output = "separate"}, returns
-\code{list(lsea = ..., chains = ...)} instead.
+An \code{easyLSEA_result}: \code{meta} (resolved parameters,
+package versions, input SHA-256, timestamp), \code{qc} (the
+\code{prepare_lipids()} log), \code{lsea} (\code{run_lsea()} output),
+\code{lipid_table} (one row per lipid, see \code{\link{lipid_table}}),
+\code{chains}, \code{plots} and \code{input} (the analysed table).
 }
 \description{
-One-call interface to the complete easyLSEA workflow:
-lipid annotation, KS and/or fgsea enrichment across three biological
-levels (class, LIPID MAPS category, functional category), and fatty
-acid chain analysis. Returns a structured \code{easyLSEA_result} object
-that can be plotted and exported.
+One call runs quality control (\code{\link{prepare_lipids}}), lipid set
+enrichment (\code{\link{run_lsea}}) across lipid class, LIPID MAPS
+category and functional category, and structure-aware fatty acyl chain
+analysis (\code{\link{parse_lipid_chains}}).
+}
+\details{
+Two input modes:
+\describe{
+\item{DE-table mode}{\code{data} is a differential-analysis table (one
+row per lipid with log2FC and, ideally, moderated t and p-values).
+fgsea is the default primary engine. Results assume independent lipids
+and are exploratory; a \code{limma::cameraPR} sensitivity analysis over
+fixed inter-lipid correlations is reported when t is available.}
+\item{Sample mode}{\code{expr} is a normalized log2 abundance matrix
+(lipids x samples) and \code{samples} a sample sheet. limma computes the
+differential table and \code{limma::camera}, which estimates the
+correlation between lipids of each set, is the default primary engine.}
+}
 }
 \examples{
-data("lipid_example", package = "easyLSEA")
+f <- system.file("extdata", "lipidr_example1.csv", package = "easyLSEA")
+d <- read.csv(f)
+res <- easyLSEA(d, lipid_col = "Molecule", case_lbl = "HighFat_water",
+                ref_lbl = "NormalDiet_water", engine = "ks", n_perm = 50L,
+                run_chains = FALSE, structure_sets = FALSE, plots = FALSE,
+                verbose = FALSE)
+res
 
-result <- easyLSEA(
-  data      = lipid_example,
-  lipid_col = "LipidName",
-  fc_col    = "logFC",
-  case_lbl  = "NASH",
-  ref_lbl   = "Control",
-  engine    = "ks",
-  plots     = FALSE
-)
-
-print(result)
-head(result$lsea$results)
-
-}
-\seealso{
-\code{\link{annotate_lipids}} for standalone annotation,
-\code{\link{run_lsea}} for the enrichment engine,
-\code{\link{parse_lipid_chains}} for chain analysis,
-\code{\link{plot_lsea}}, \code{\link{plot_chains}},
-\code{export_lsea()} to save results.
 }

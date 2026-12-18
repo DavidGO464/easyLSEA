@@ -1,85 +1,190 @@
-# tests/testthat/test-easyLSEA.R
+# tests/testthat/test-easyLSEA.R  (0.3.0)
 
-test_that("easyLSEA() returns an easyLSEA_result object", {
-  result <- easyLSEA(MINIMAL_DATA, engine = "ks",
-                     plots = FALSE, verbose = FALSE)
-  expect_s3_class(result, "easyLSEA_result")
-})
+RES <- easyLSEA(MINIMAL_DATA, engine = "ks", case_lbl = "A", ref_lbl = "B",
+                n_perm = 100L, plots = FALSE, verbose = FALSE)
 
-test_that("easyLSEA_result has the five expected slots", {
-  result <- easyLSEA(MINIMAL_DATA, engine = "ks",
-                     plots = FALSE, verbose = FALSE)
-  expect_named(result, c("meta", "lsea", "chains", "plots", "input"),
+test_that("easyLSEA() returns a complete easyLSEA_result", {
+  expect_s3_class(RES, "easyLSEA_result")
+  expect_named(RES, c("meta", "qc", "lsea", "chains", "lipid_table", "structure", "plots", "input"),
                ignore.order = TRUE)
+  expect_equal(RES$meta$case_lbl, "A"); expect_equal(RES$meta$ref_lbl, "B")
+  expect_equal(RES$meta$n_lipids, nrow(MINIMAL_DATA))
+  expect_true("LipidClass" %in% names(RES$input$data))
+  expect_true(all(c("parsed", "summary", "wide", "species", "trends") %in% names(RES$chains)))
 })
 
-test_that("easyLSEA() $meta captures call metadata correctly", {
-  result <- easyLSEA(MINIMAL_DATA,
-                     case_lbl = "A", ref_lbl = "B",
-                     engine = "ks", plots = FALSE, verbose = FALSE)
-  expect_equal(result$meta$case_lbl, "A")
-  expect_equal(result$meta$ref_lbl,  "B")
-  expect_equal(result$meta$engine,   "ks")
-  expect_equal(result$meta$n_lipids, nrow(MINIMAL_DATA))
+test_that("meta stores resolved parameters, versions and checksum, not expressions", {
+  f <- function(col, n) easyLSEA(MINIMAL_DATA, lipid_col = col, engine = "ks", min_n = n,
+                                 n_perm = 20L, plots = FALSE, verbose = FALSE)
+  r <- f("LipidName", 4L)
+  expect_identical(r$meta$params$lipid_col, "LipidName")
+  expect_identical(r$meta$params$min_n, 4L)
+  expect_false(any(vapply(r$meta$params, is.language, logical(1))))
+  expect_true(all(c("easyLSEA", "R") %in% names(r$meta$versions)))
+  skip_if_not_installed("digest")
+  expect_match(r$meta$input_sha256, "^[0-9a-f]{64}$")
 })
 
-test_that("easyLSEA() $input$data is annotated (has LipidClass column)", {
-  result <- easyLSEA(MINIMAL_DATA, engine = "ks",
-                     plots = FALSE, verbose = FALSE)
-  expect_true("LipidClass" %in% names(result$input$data))
+test_that("options behave", {
+  r <- easyLSEA(MINIMAL_DATA, engine = "ks", run_chains = FALSE, n_perm = 20L,
+                plots = FALSE, verbose = FALSE)
+  expect_null(r$chains); expect_null(r$structure)
+  r <- easyLSEA(MINIMAL_DATA, engine = "ks", output = "separate", n_perm = 20L,
+                plots = FALSE, verbose = FALSE)
+  expect_named(r, c("lsea", "chains"), ignore.order = TRUE)
+  expect_error(easyLSEA(MINIMAL_DATA, engine = "ks", primary_engine = "fgsea",
+                        plots = FALSE, verbose = FALSE), "does not run|not installed")
 })
 
-test_that("easyLSEA() runs chain analysis by default", {
-  result <- easyLSEA(MINIMAL_DATA, engine = "ks",
-                     plots = FALSE, verbose = FALSE)
-  expect_false(is.null(result$chains))
-  expect_named(result$chains, c("parsed", "summary", "wide"))
+test_that("print and summary work", {
+  expect_output(print(RES), "easyLSEA result")
+  expect_output(summary(RES), "Significant sets")
 })
 
-test_that("easyLSEA() skips chains when run_chains = FALSE", {
-  result <- easyLSEA(MINIMAL_DATA, engine = "ks",
-                     run_chains = FALSE, plots = FALSE, verbose = FALSE)
-  expect_null(result$chains)
+test_that("seeded runs are identical", {
+  r1 <- easyLSEA(MINIMAL_DATA, engine = "ks", seed = 7L, n_perm = 50L, plots = FALSE, verbose = FALSE)
+  r2 <- easyLSEA(MINIMAL_DATA, engine = "ks", seed = 7L, n_perm = 50L, plots = FALSE, verbose = FALSE)
+  expect_equal(r1$lsea$combined, r2$lsea$combined)
+  expect_equal(r1$chains$trends, r2$chains$trends)
 })
 
-test_that("easyLSEA() output = 'separate' returns list with lsea and chains", {
-  result <- easyLSEA(MINIMAL_DATA, engine = "ks",
-                     output = "separate", plots = FALSE, verbose = FALSE)
-  expect_type(result, "list")
-  expect_named(result, c("lsea", "chains"), ignore.order = TRUE)
-})
-
-test_that("print.easyLSEA_result() prints without error", {
-  result <- easyLSEA(MINIMAL_DATA, engine = "ks",
-                     plots = FALSE, verbose = FALSE)
-  expect_output(print(result), "easyLSEA result")
-})
-
-test_that("summary.easyLSEA_result() runs without error", {
-  result <- easyLSEA(MINIMAL_DATA, engine = "ks",
-                     plots = FALSE, verbose = FALSE)
-  expect_output(summary(result), "easyLSEA summary")
-})
-
-test_that("easyLSEA() is reproducible with same seed", {
-  r1 <- easyLSEA(MINIMAL_DATA, engine = "ks", seed = 7L,
-                 plots = FALSE, verbose = FALSE)
-  r2 <- easyLSEA(MINIMAL_DATA, engine = "ks", seed = 7L,
-                 plots = FALSE, verbose = FALSE)
-  expect_equal(r1$lsea$ks$KS_pval, r2$lsea$ks$KS_pval)
-})
-
-test_that("easyLSEA() works end-to-end with lipid_example dataset", {
+test_that("lipid_example still runs end to end", {
   data("lipid_example", package = "easyLSEA")
-  result <- suppressWarnings(suppressMessages(easyLSEA(
-    data      = lipid_example,
-    case_lbl  = "NASH",
-    ref_lbl   = "Control",
-    engine    = "ks",
-    n_perm    = 200L,
-    plots     = FALSE,
-    verbose   = FALSE
-  )))
-  expect_s3_class(result, "easyLSEA_result")
-  expect_true(nrow(result$lsea$ks) > 0L)
+  r <- suppressWarnings(easyLSEA(lipid_example, case_lbl = "NASH", ref_lbl = "Control",
+                                 engine = "ks", n_perm = 50L, plots = FALSE, verbose = FALSE))
+  expect_gt(nrow(r$lsea$combined), 0L)
+})
+
+test_that("lipidr example 1: no standards, no Unknown, ether classes, one test per set", {
+  skip_if_not_installed("fgsea")
+  d <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
+  r <- easyLSEA(d, lipid_col = "Molecule", n_perm = 100L, plots = TRUE, verbose = FALSE)
+  cmb <- r$lsea$combined
+  expect_false(any(c("Unknown", "Unclassified") %in% cmb$Group))
+  expect_true(all(c("PC", "PC O", "PE", "PE O") %in% cmb$Group))
+  expect_equal(r$meta$primary_engine, "fgsea")
+  expect_equal(r$lsea$params$rank_metric, "t")
+  expect_false(anyDuplicated(paste(cmb$Level, cmb$Group)) > 0)
+  expect_true(all(grepl("^(tile|trend)_", names(r$plots$chains))))
+  expect_s3_class(r$plots$structure$structure_sets, "ggplot")
+  # every Cer now enters the N-acyl analysis ("C" prefix, 20:0 no longer "lyso")
+  sm <- r$chains$summary
+  expect_true(all(sm$status[sm$LipidClass == "Cer"] == "parsed"))
+  expect_false(any(sm$status == "excluded_lyso_unresolved"))
+})
+
+test_that("sample mode: limma + camera is primary and matches limma directly", {
+  skip_if_not_installed("limma")
+  set.seed(1)
+  cls <- rep(c("PC", "PE", "TG", "SM"), c(12, 10, 10, 8))
+  nm <- paste0(cls, " ", 30 + ave(seq_along(cls), cls, FUN = seq_along) * 2, ":1")
+  y <- matrix(rnorm(length(nm) * 12, 20), nrow = length(nm), dimnames = list(nm, paste0("s", 1:12)))
+  y[cls == "PC", 7:12] <- y[cls == "PC", 7:12] + 1.5
+  smp <- data.frame(id = paste0("s", 1:12), Group = rep(c("ctl", "trt"), each = 6))
+  r <- easyLSEA(expr = y, samples = smp, sample_id_col = "id", case_lbl = "trt",
+                ref_lbl = "ctl", engine = "ks", n_perm = 50L, plots = FALSE, verbose = FALSE)
+  expect_equal(r$meta$primary_engine, "camera")
+  expect_false(any(r$lsea$combined$Assumes_independent_lipids))
+  pc <- r$lsea$combined[r$lsea$combined$Group == "PC" & r$lsea$combined$Level == "LipidClass", ]
+  expect_true(pc$Significant); expect_match(pc$Direction, "trt")
+  design <- model.matrix(~ factor(smp$Group, levels = c("ctl", "trt")))
+  ref <- limma::camera(y, split(seq_along(cls), cls), design, contrast = 2, inter.gene.cor = NA)
+  expect_equal(pc$camera_pval, ref["PC", "PValue"])
+  expect_match(methods_text(r), "camera")
+})
+
+test_that("methods text, figure legends and reproduce script reflect the run", {
+  mt <- methods_text(RES); ms <- methods_text(RES, "es")
+  expect_match(mt, "Kolmogorov-Smirnov"); expect_match(mt, "independent")
+  expect_match(mt, "at least 5 lipids"); expect_match(ms, "Benjamini-Hochberg")
+  expect_false(grepl("fgsea multilevel|preranked multilevel", mt))
+  expect_match(figure_legend(RES, "bubble_01_Class"), "primary engine")
+  expect_match(figure_legend(RES, "dist_01_Class", "es"), "mediana")
+  sc <- reproduce_script(RES, "in.csv")
+  expect_true(any(grepl('engine = "ks"', sc, fixed = TRUE)))
+  expect_silent(parse(text = sc))
+})
+
+test_that("reproduce script recreates the tables exactly", {
+  skip_on_cran()
+  dir <- tempfile(); dir.create(dir)
+  write.csv(MINIMAL_DATA, file.path(dir, "input_data.csv"), row.names = FALSE)
+  d <- read.csv(file.path(dir, "input_data.csv"), check.names = FALSE)
+  r <- easyLSEA(d, engine = "ks", n_perm = 50L, plots = FALSE, verbose = FALSE)
+  reproduce_script(r, "input_data.csv", file = file.path(dir, "reproduce.R"))
+  withr::with_dir(dir, suppressMessages(source("reproduce.R", local = new.env())))
+  out <- read.csv(file.path(dir, "reproduced", "lsea_combined.csv"))
+  expect_equal(out$P_primary, r$lsea$combined$P_primary, tolerance = 1e-10)
+  expect_equal(out$DS_perm_pval, r$lsea$combined$DS_perm_pval, tolerance = 1e-10)
+})
+
+test_that("export writes tables, reproducibility files and glyph-safe PDFs", {
+  skip_if_not_installed("fgsea")
+  d <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
+  r <- easyLSEA(d, lipid_col = "Molecule", n_perm = 50L, verbose = FALSE)
+  out <- tempfile()
+  files <- expect_no_warning(export_lsea(r, dir = out, format = c("csv", "pdf"), verbose = FALSE))
+  expect_true(all(c("lsea_combined.csv", "qc_removed.csv", "chain_trends.csv",
+                    "structure_sets.csv", "methods.txt", "reproduce.R") %in% names(files)))
+  expect_true(any(grepl("^trend_length_", names(files))))
+})
+
+
+test_that("HTML report is written, also to a relative folder", {
+  skip_if_not_installed("rmarkdown"); skip_if_not(rmarkdown::pandoc_available())
+  skip_on_cran()
+  d <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
+  r <- easyLSEA(d, lipid_col = "Molecule", engine = "ks", n_perm = 20L, verbose = FALSE)
+  withr::with_tempdir({
+    files <- expect_no_warning(export_lsea(r, dir = "rel_out", format = "html", verbose = FALSE))
+    hp <- files[grepl("report\\.html$", files)]
+    expect_length(hp, 1L)
+    html <- readLines(hp, warn = FALSE)
+    expect_true(any(grepl("Lipid set enrichment", html)))
+    expect_true(any(grepl("Quality control", html)))
+  })
+})
+
+test_that("every plot in a result has a figure legend in both languages", {
+  d <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
+  r <- easyLSEA(d, lipid_col = "Molecule", engine = "ks", n_perm = 20L, verbose = FALSE)
+  nm <- c(names(r$plots$lsea), names(r$plots$chains), names(r$plots$structure))
+  for (lg in c("en", "es")) {
+    leg <- vapply(nm, function(n) figure_legend(r, n, lg), character(1))
+    expect_false(any(grepl("No legend|no disponible|No hay", leg)))
+  }
+  expect_match(figure_legend(r, "tile_Cer"), "chain length")
+  expect_match(figure_legend(r, "trend_unsat_species_PC", "es"), "dobles enlaces")
+})
+
+test_that("long subtitles are wrapped, and the chain configuration is passed as cls_config", {
+  d <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
+  r <- easyLSEA(d, lipid_col = "Molecule", case_lbl = "HighFat_water", ref_lbl = "NormalDiet_water",
+                engine = "ks", n_perm = 20L, verbose = FALSE)
+  sub <- r$plots$lsea$bubble_01_Class$labels$subtitle
+  expect_true(all(nchar(strsplit(sub, "\n")[[1]]) <= 95))
+  cfg <- default_chain_config()
+  expect_error(parse_lipid_chains(r$input$data, lipid_col = "Molecule", cls_config = cfg), NA)
+})
+
+
+test_that("PDF export works with every device, including the fallback when cairo is missing", {
+  d <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
+  r <- easyLSEA(d, lipid_col = "Molecule", engine = "ks", n_perm = 20L, verbose = FALSE)
+  # capabilities("cairo") is TRUE on macOS even when cairo cannot be loaded
+  # (no XQuartz), so each device is tried for real before it is forced
+  for (b in c("pdf", if (.device_works("cairo")) "cairo", if (.device_works("quartz")) "quartz")) {
+    withr::local_options(easyLSEA.pdf_device = b)
+    out <- tempfile()
+    files <- expect_no_warning(export_lsea(r, dir = out, format = "pdf", verbose = FALSE))
+    pdfs <- files[grepl("\\.pdf$", files)]
+    expect_gt(length(pdfs), 10L)
+    expect_true(all(file.exists(pdfs) & file.size(pdfs) > 0))
+  }
+  # Automatic choice when cairo cannot be loaded (as on a Mac without XQuartz)
+  local_mocked_bindings(.device_works = function(type) FALSE)
+  rm(list = ls(.easyLSEA_cache), envir = .easyLSEA_cache)
+  withr::local_options(easyLSEA.pdf_device = NULL)
+  expect_equal(.pdf_backend(), "pdf")
+  rm(list = ls(.easyLSEA_cache), envir = .easyLSEA_cache)
 })

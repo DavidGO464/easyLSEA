@@ -4,20 +4,15 @@
 \alias{summary.easyLSEA_result}
 \title{Summary method for easyLSEA_result}
 \usage{
-\method{summary}{easyLSEA_result}(object, padj_cutoff = 0.05, ...)
+\method{summary}{easyLSEA_result}(object, ...)
 }
 \arguments{
 \item{object}{An \code{easyLSEA_result} object.}
 
-\item{padj_cutoff}{Numeric(1). FDR threshold for significant sets.
-Default: \code{0.05}.}
-
 \item{...}{Ignored.}
 }
 \value{
-Invisibly returns the input \code{easyLSEA_result} object
-(\code{object}). Called for its side effect of printing a summary
-table of the significant lipid sets to the console.
+The significant sets (data.frame), invisibly.
 }
 \description{
 Summary method for easyLSEA_result

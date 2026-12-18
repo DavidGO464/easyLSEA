@@ -1,0 +1,764 @@
+---
+title: "easyLSEA user manual"
+author: "David Guardamino Ojeda"
+date: "`r Sys.Date()`"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+vignette: >
+  %\VignetteIndexEntry{easyLSEA user manual}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+has_fgsea <- requireNamespace("fgsea", quietly = TRUE)
+# Accented characters in printed output need a UTF-8 locale
+if (!l10n_info()[["UTF-8"]])
+  suppressWarnings(try(Sys.setlocale("LC_CTYPE", "C.UTF-8"), silent = TRUE))
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7.2,
+                      fig.height = 4.6, dpi = 72, out.width = "100%",
+                      message = FALSE, warning = FALSE)
+options(width = 84)
+```
+
+This manual covers every feature of easyLSEA and explains every output.
+The short introduction is in `vignette("easyLSEA-intro")`. All results
+shown here are computed when the manual is built, from the example data
+that ships with the package.
+
+# What easyLSEA does
+
+easyLSEA analyses a lipidomics comparison (case versus reference) in the
+terms of lipid structure. It answers four questions:
+
+| Question | Step | Function |
+|---|---|---|
+| Which lipids are analysed, and which were set aside? | Quality control | `prepare_lipids()` |
+| Which lipid classes changed as a group? | Lipid set enrichment | `run_lsea()` |
+| Within a class, does the change depend on chain length or unsaturation? | Structure-aware chain analysis | `parse_lipid_chains()`, `chain_trends()` |
+| Do structural subgroups differ within their parent group? | Structure-defined sets | `run_structure_sets()` |
+
+`easyLSEA()` runs the four steps in one call. Every step is also a
+function of its own, so you can run only the part you need.
+
+# Installation
+
+```{r, eval = FALSE}
+install.packages("easyLSEA")
+# Engines (recommended)
+install.packages("BiocManager")
+BiocManager::install(c("fgsea", "limma"))
+```
+
+Without fgsea the package runs the Kolmogorov-Smirnov engine only. Without
+limma the sample mode and the camera sensitivity analysis are not
+available.
+
+```{r}
+library(easyLSEA)
+```
+
+# Input data
+
+## A differential-analysis table (DE-table mode)
+
+One row per lipid. Only the lipid name and the log2 fold change are
+required; the other columns improve the analysis.
+
+| Column | Default name | Argument | Used for |
+|---|---|---|---|
+| Lipid name | `LipidName` | `lipid_col` | annotation, chain parsing |
+| log2 fold change | `logFC` | `fc_col` | effect sizes, plots |
+| Moderated t | `t` | `t_col` | default ranking |
+| Raw p-value | `P.Value` | `pval_col` | ranking when t is absent |
+| Average log2 abundance | `AveExpr` | `aveexpr_col` | choosing among repeated measurements |
+| Adjusted p-value | `adj.P.Val` | `adj_pval_col` | marking significant lipids in chain plots |
+| Class assigned upstream | none | `class_col` | used instead of the built-in annotator |
+| Internal-standard flag | `istd`, `is_istd`, `ISTD` | `istd_col` | removing standards |
+
+A `limma::topTable()` or `lipidr::de_analysis()` table works as it is. The
+fold change must be on the log2 scale.
+
+The example is the murine serum dataset distributed with the lipidr
+package (Mohamed, Molendijk and Hill 2020): high-fat diet versus normal
+diet.
+
+```{r}
+d <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
+print(head(d[, c("Molecule", "Class", "istd", "logFC", "AveExpr", "t", "P.Value", "adj.P.Val")], 4),
+      digits = 3)
+```
+
+## Sample-level data (sample mode)
+
+If you have the normalized log2 abundance matrix (lipids in rows, samples
+in columns) and a sample sheet, give them to `easyLSEA()` as `expr` and
+`samples`. The package then computes the differential analysis with limma
+and uses `limma::camera` as the primary engine. This is the recommended
+mode, because camera accounts for the correlation between lipids of the
+same class (section 6.5).
+
+```{r, eval = FALSE}
+res <- easyLSEA(expr = log2_matrix,           # rows = lipids, row names = lipid names
+                samples = sample_sheet,       # one row per column of expr
+                sample_group_col = "Group",   # column with the group
+                sample_id_col = "SampleID",   # optional: matches colnames(expr)
+                covariates = c("Batch"),      # optional: added to the limma design
+                case_lbl = "NASH", ref_lbl = "Control")
+```
+
+## How lipid names are read
+
+Shorthand notation (Liebisch et al. 2020) states how much of the structure
+was measured. easyLSEA uses exactly that information and no more.
+
+| Name | What it states | What easyLSEA can do |
+|---|---|---|
+| `PC 36:4` | sum composition | class tests; species-level chain analysis |
+| `PC 16:0_20:4` | the two chains, sn-positions unknown | as above, plus sn-2 analysis with the second chain **assumed** to be sn-2 (flagged) |
+| `PC 16:0/20:4` | chains and sn-positions | as above, sn-2 stated |
+| `PC 16:0/20:4(5Z,8Z,11Z,14Z)` | also double-bond positions | as above; positions are kept in the lipid table |
+
+Other rules:
+
+- **Ether lipids.** `PC O-34:1`, `PC(O-34:1)`, `PC P-34:1`, `PC(P-34:1)`,
+  `PC 16:0e/18:1` and `PC 34:1p` are ether lipids. They form their own
+  classes (`PC O`, `PE O`, ...).
+- **Internal standards.** `(d7)`, `-d9`, `13C` and `ISTD` in a name mark a
+  standard. Sphingoid-base prefixes such as `d18:1` are not labels.
+- **Acquisition suffixes.** `PE 34:1` and `PE 34:1 NEG` (or `... ID264`)
+  are the same lipid measured twice.
+- **C-prefixed chains.** `Cer d18:1/C16:0` is read as `Cer d18:1/16:0`.
+
+# Quick start
+
+```{r run}
+res <- easyLSEA(
+  d, lipid_col = "Molecule",
+  case_lbl = "HighFat_water", ref_lbl = "NormalDiet_water",
+  engine = if (has_fgsea) "both" else "ks",
+  n_perm = 500L, verbose = FALSE)
+res
+```
+
+How to read the printed summary:
+
+- **Lipids**: rows in the input and lipids left after quality control.
+- **Primary engine**: the test that decides significance.
+- **Rank metric**: the statistic used to order the lipids.
+- **Levels tested / Not re-tested**: a level whose sets are identical to
+  one already tested is skipped.
+- **Significant**: sets with primary-engine FDR below the threshold, most
+  significant first, with the group in which the set is higher.
+- **Note: exploratory**: shown whenever the test assumes independent
+  lipids.
+
+The object `res` holds everything:
+
+| Element | Content |
+|---|---|
+| `res$meta` | parameters, versions, input checksum, date |
+| `res$qc` | quality-control log |
+| `res$input$data` | the analysed lipids with their annotation |
+| `res$lsea` | set enrichment results |
+| `res$chains` | chain tables and trend tests |
+| `res$structure` | structure-defined sets |
+| `res$lipid_table` | one row per lipid: the structural summary |
+| `res$plots` | all figures (ggplot objects) |
+
+# Step 1. Quality control: `prepare_lipids()`
+
+This step decides which lipids enter the analysis, before any test is
+run, and logs every decision.
+
+```{r}
+prep <- prepare_lipids(d, lipid_col = "Molecule", verbose = FALSE)
+prep
+```
+
+## What it does, in order
+
+1. Removes rows with a missing statistic or name.
+2. Removes internal standards (flag column and name patterns).
+3. Annotates each lipid: class, LIPID MAPS category, functional category.
+4. Gives ether lipids their own classes (`ether = "separate"`), or pools
+   them with the diacyl class (`ether = "merge"`).
+5. Collapses repeated measurements of the same lipid (`dedup`).
+6. Merges features with identical statistics (`collapse_identical`).
+7. Removes features that could not be annotated, or keeps them in the
+   background only (`keep_unannotated_in_background = TRUE`).
+
+## Outputs
+
+`qc$counts` gives the number of rows affected by each step.
+
+```{r}
+data.frame(count = res$qc$counts)
+```
+
+| Entry | Meaning |
+|---|---|
+| `input` | rows in the input table |
+| `missing_statistic` | rows removed for a missing value or name |
+| `internal_standard` | standards removed |
+| `duplicate_measurement` | repeated measurements collapsed |
+| `identical_statistics` | rows merged into another feature |
+| `unannotated` | rows removed because no class could be assigned |
+| `analysed` | lipids that enter every analysis |
+| `unannotated_in_background` | unannotated lipids kept in the ranked list (only with `keep_unannotated_in_background = TRUE`) |
+| `ether` | analysed lipids that are ether lipids |
+
+`qc$removed` lists every removed row with the reason.
+
+```{r}
+head(res$qc$removed[, c("name", "reason")], 6)
+res$qc$removed$detail[c(1, 3)]
+```
+
+`qc$identical` lists merged features. `PC(O-38:2)` and `PC(P-38:1)` are
+isobaric; when both rows carry exactly the same statistics they are one
+chromatographic peak annotated twice, and counting them twice would
+inflate the set.
+
+```{r}
+head(res$qc$identical, 4)
+```
+
+## Options
+
+| Argument | Choices | Effect |
+|---|---|---|
+| `annotator` | `"internal"` (default), `"lipidAnnotator"` | built-in classifier, or the full parser `annotate_lipid()` |
+| `class_col` | a column name | use your own classes; rows where the column is empty keep the built-in annotation |
+| `istd_col` | a column name | flag column for standards |
+| `ether` | `"separate"`, `"merge"` | ether classes apart or pooled |
+| `dedup` | `"max_abundance"`, `"first"`, `"mean"`, `"none"` | which repeated measurement is kept; never chosen by p-value |
+| `collapse_identical` | `TRUE`, `FALSE` | merge identical-statistics features |
+| `keep_unannotated_in_background` | `FALSE`, `TRUE` | keep unannotated lipids in the ranked list (never as a set) |
+
+# Step 2. Lipid set enrichment: `run_lsea()`
+
+## What is tested
+
+Each **set** is a group of lipids: a lipid class (`PC`, `Cer`, ...) or a
+LIPID MAPS category (Glycerophospholipids, Sphingolipids, ...). The
+question for each set is: do its lipids rank higher or lower than the
+other measured lipids?
+
+1. Lipids are ordered by a **rank metric**.
+2. Each set with at least `min_n` lipids is tested by one or more
+   **engines**.
+3. P-values are adjusted with the Benjamini-Hochberg method.
+4. The **primary engine** decides which sets are significant.
+
+## Engines
+
+| Engine | What it measures | When it is primary |
+|---|---|---|
+| fgsea (preranked GSEA) | whether the set concentrates at the top or bottom of the ranking; gives the normalized enrichment score (NES) | default in DE-table mode |
+| KS (two-sample Kolmogorov-Smirnov) | whether the set's distribution of the rank metric differs from the other lipids | when fgsea is not installed, or on request |
+| camera (limma) | whether the set's mean statistic differs from the others, allowing for correlation between lipids | default in sample mode |
+
+`engine` chooses which rank-based engines run (`"both"`, `"fgsea"`,
+`"ks"`). `primary_engine` chooses the one that decides significance. The
+others are reported as sensitivity analyses. There is no "significant in
+either engine" rule, because it raises the false-positive rate.
+
+## Rank metric
+
+| `rank_metric` | Definition | Use |
+|---|---|---|
+| `"auto"` | t if present, else signed log p, else log2FC | default |
+| `"t"` | limma moderated t | recommended |
+| `"signed_logp"` | sign(log2FC) x -log10(p) | when t is not available |
+| `"pi"` | log2FC x -log10(p) (Xiao et al. 2014) | weights effect size and significance |
+| `"logFC"` | log2 fold change | when no p-values exist |
+
+## The results table
+
+```{r}
+cmb <- res$lsea$combined
+cols <- intersect(c("Group", "Size", "Direction", "NES", "FDR_primary",
+                    "Significant", "Concordance"), names(cmb))
+print(cmb[cmb$Level == "LipidClass", cols], digits = 2, row.names = FALSE)
+```
+
+Every column of `res$lsea$combined`:
+
+| Column | Meaning |
+|---|---|
+| `Level` | `LipidClass`, `LipidCategory_LMAPS` or `LipidCategory_functional` |
+| `Group` | the set |
+| `Size` | lipids in the set |
+| `Primary_engine` | engine that decides significance |
+| `Direction` | group in which the set is higher |
+| `P_primary`, `FDR_primary` | p-value and BH-adjusted p-value of the primary engine |
+| `Significant` | `FDR_primary` below `fdr_thresh` |
+| `ES`, `NES` | fgsea enrichment score and normalized score; positive = higher in the case group |
+| `fgsea_pval`, `FDR_fgsea`, `log2err` | fgsea p-value, FDR and the precision of the p-value estimate |
+| `N_leadingEdge`, `LeadingEdge` | number and names of the lipids that drive the fgsea result |
+| `KS_D`, `KS_pval`, `FDR_KS` | KS statistic (0 to 1), p-value and FDR |
+| `Direction_KS` | direction of the set from its effect size (can differ from `Direction`, which comes from the primary engine) |
+| `KS_ties` | `TRUE` when tied values made the KS p-value approximate |
+| `Correlation`, `Direction_camera`, `camera_pval`, `FDR_camera` | sample mode only: inter-lipid correlation estimated for the set, and camera's direction, p-value and FDR |
+| `DirectionalScore` | Hedges' g of log2FC, set versus other lipids: a standardized effect size; about 0.2 small, 0.5 medium, 0.8 large |
+| `DS_perm_pval` | permutation p-value of that effect size |
+| `Median_log2FC_set`, `Median_log2FC_background`, `Delta_median_log2FC` | median fold change of the set, of the other lipids, and the difference |
+| `N_contributing_KS`, `ContributingLipids_KS` | set members on the enriched side of the largest KS gap |
+| `Concordance` | `Both`, `fgsea only`, `KS only` or `Neither` significant |
+| `Small_set` | fewer than 10 lipids: interpret with care |
+| `Assumes_independent_lipids` | `FALSE` only when camera is primary |
+
+Other elements of `res$lsea`: `ks`, `fgsea`, `camera` (per-engine tables),
+`camera_sensitivity`, `sets` (members of each set), `ranks` (the ranked
+list), `skipped_levels` and `params`.
+
+## Assumptions
+
+fgsea and KS are **competitive** tests that treat lipids as
+**independent**. Lipids of one class usually move together. When they do,
+these tests call too many classes significant. In a simulation with no
+true difference (200 lipids, 11 classes, 6 versus 6 samples, 500 runs) at
+least one class was called significant in:
+
+| Correlation within class | fgsea | KS | camera |
+|---|---|---|---|
+| 0 | 4.6% | 4.0% | 0.0% |
+| 0.2 | 82.6% | 81.8% | 4.2% |
+| 0.5 | 99.2% | 99.4% | 5.2% |
+
+Therefore:
+
+- Results from a DE table are **exploratory**.
+- With sample-level data, use sample mode: camera keeps the error rate.
+- In DE-table mode, `camera_sensitivity` shows which sets stay significant
+  if lipids are assumed to be correlated (`limma::cameraPR` at fixed
+  correlations). A set that survives `rho = 0.05` or `0.1` is more robust.
+
+```{r, eval = requireNamespace("limma", quietly = TRUE)}
+cs <- res$lsea$camera_sensitivity
+cs <- cs[cs$Level == "LipidClass", ]
+wide <- reshape(cs[, c("Group", "rho", "FDR_cameraPR")], idvar = "Group",
+                timevar = "rho", direction = "wide")
+names(wide) <- sub("FDR_cameraPR.", "FDR, rho=", names(wide), fixed = TRUE)
+print(wide, digits = 2, row.names = FALSE)
+```
+
+## Options
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `fdr_thresh` | 0.05 | threshold for every significance call |
+| `p_adjust_scope` | `"level"` | BH within each level, or `"global"` across levels |
+| `min_n` | 5 | minimum lipids per set |
+| `ks_stat` | `"rank_metric"` | values compared by KS; `"logFC"` for the 0.2.1 behaviour |
+| `n_perm` | 2000 | permutations for `DS_perm_pval` |
+| `fgsea_nperm` | 10000 | fgsea preliminary sampling |
+| `skip_identical_levels` | `TRUE` | do not re-test a level with identical sets |
+| `group_cols` | class and categories | any grouping columns of your own |
+| `seed` | 42 | makes permutation results reproducible |
+
+# Step 3. Structure-aware chain analysis
+
+## The idea
+
+Each lipid class is analysed on the chain that varies biologically in
+that class.
+
+| Classes | Chain analysed | Reason |
+|---|---|---|
+| PC, PE; ether PC, PE, PS, PG, PI | sn-2 | the main site of acyl remodelling (Lands cycle); in ether lipids sn-1 is the ether chain |
+| SM, Cer, HexCer, GlcCer, Hex2Cer, Hex3Cer | N-acyl | the sphingoid base is conserved |
+| TG, DG, PS, PG, PA, PI, CL | every acyl chain | no single remodelled position |
+| LPC, LPE, LPI, LPG, LPA, LPS, CAR, FA, CE | the single chain | |
+
+`default_chain_config()` returns this table as a list that you can edit
+and pass to `parse_lipid_chains(cls_config = )`.
+
+Two levels are analysed:
+
+- **molecular**: the table above. Needs names with resolved chains.
+- **species**: total carbons and total double bonds. Covers lipids named
+  only by their sum.
+
+## Chain tables
+
+```{r}
+names(res$chains)
+table(res$chains$summary$status)
+```
+
+| Table | One row per | Content |
+|---|---|---|
+| `summary` | lipid | status, chain type, sn-position evidence, sum composition |
+| `parsed` | analysed chain | the chain used for the statistics (a TG has three rows) |
+| `wide` | parsed lipid | chains as sn-1 ... sn-4 columns |
+| `species` | lipid | sum composition, for the species level |
+| `trends` | class x level x axis | trend tests |
+
+`status` values in `summary`:
+
+| Status | Meaning |
+|---|---|
+| `parsed` | position-specific analysis done |
+| `excluded_unresolved` | the name gives only a sum composition |
+| `excluded_total_notation_unresolved_PI` | the same, for PI named by its sum (e.g. `PI 38:4`) |
+| `excluded_class` | the class has no position-specific analysis |
+| `excluded_lyso_unresolved` | a `0:0` chain in a class analysed at sn-2 |
+| `excluded_rank_*` | below the identification confidence rank (`min_rank`) |
+
+`sn_position` is `"stated"` for names written with "/", `"assumed"` for
+names written with "_" in classes analysed at sn-2.
+
+## Trend tests: `chain_trends()`
+
+```{r}
+tr <- res$chains$trends
+print(tr[order(tr$FDR), c("LipidClass", "level", "axis", "n_lipids",
+                          "spearman_rho", "perm_pval", "slope", "FDR")][1:8, ],
+      digits = 2, row.names = FALSE)
+```
+
+| Column | Meaning |
+|---|---|
+| `LipidClass`, `level`, `chain_type` | class; molecular or species; sn2, nacyl, single, long_format (all chains) or total |
+| `axis` | `length` (carbons) or `unsaturation` (double bonds) |
+| `n_lipids`, `n_chain_obs` | lipids and chain observations used |
+| `x_min`, `x_max` | range of chain length or double bonds |
+| `spearman_rho` | rank correlation between chain value and log2FC; positive = longer or more unsaturated chains are relatively higher in the case group |
+| `perm_pval` | permutation p-value; fold changes are shuffled between lipids, keeping the chains of each lipid together, so a TG counts once |
+| `slope`, `slope_ci_low`, `slope_ci_high` | change in log2FC per carbon or per double bond; confidence interval when each lipid has one analysed chain |
+| `FDR` | BH across all trend tests |
+
+A trend does not say the class changed overall. It says the change
+differs along the chain. A class can be unchanged on average and still
+show a strong trend.
+
+## Chain plots: `plot_chains()`
+
+`res$plots$chains` holds three plots per class and level:
+
+| Name | Plot |
+|---|---|
+| `tile_<class>` | chain length (y) by double bonds (x); colour = mean log2FC; text = lipids in the cell and, with `*`, significant lipids |
+| `trend_length_<class>` | log2FC against chain length |
+| `trend_unsat_<class>` | log2FC against double bonds |
+| `tile_species_<class>`, ... | the same at species level |
+
+```{r, fig.height = 4.4}
+res$plots$chains$tile_Cer
+```
+
+```{r, fig.height = 4.4}
+res$plots$chains$trend_length_Cer
+```
+
+On trend plots each point is a chain of a lipid, coloured by the lipid's
+own significance. The curve is a descriptive summary (weighted mean per
+position); the annotation reports the test of `chain_trends()`.
+
+Options of `plot_chains()`:
+
+| Argument | Meaning |
+|---|---|
+| `level` | `"molecular"` or `"species"` |
+| `smooth_method`, `smooth_span`, `smooth_se` | loess or straight line, smoothness, confidence band |
+| `smooth_weighted` | weight the curve by abundance |
+| `show_points` | show individual chains |
+| `tile_label` | `"both"`, `"n"`, `"sig"`, `"none"` |
+| `tile_weight` | `"none"` or `"abundance"` for the cell mean |
+| `trend_test` | annotate Spearman rho, the slope, or nothing |
+| `fdr_thresh`, `adj_pval_col`, `lfc_cutoff` | which lipids are marked significant |
+| `min_n_tile`, `min_n_trend` | minimum lipids for a plot |
+
+## Comparing classes side by side: `compare_chains()`
+
+Name the classes you want, in the order you want. All panels share the
+axes and the colour scale.
+
+```{r, fig.width = 8.5, fig.height = 4.4}
+compare_chains(res, classes = c("Cer", "SM"))
+```
+
+```{r, fig.width = 11, fig.height = 4}
+compare_chains(res, classes = c("PC", "PC O", "PE", "PE O", "PI"),
+               type = "trend_length", level = "species")
+```
+
+`type` is `"tile"`, `"trend_length"` or `"trend_unsat"`. Each panel title
+names the chain shown and the number of lipids.
+
+# Step 4. Structure-defined sets: `run_structure_sets()`
+
+These sets are defined by structure and tested **within their parent
+group**, with the same engines as the class tests.
+
+| Feature | Parent group | Sets |
+|---|---|---|
+| Linkage | glycerophospholipids | diacyl; alkyl ether (O-); plasmalogen (P-); ether not resolved |
+| Sphingoid base | sphingolipids | d18:0, d18:1, d18:2, ... |
+| Unsaturation of the analysed chain | each class | saturated, monounsaturated, polyunsaturated |
+| Length of the analysed chain | each class | <C14, C14-C20, >=C21 |
+
+For example, "PC: polyunsaturated" compares PC with a polyunsaturated
+sn-2 chain against the other PC with a resolved sn-2 chain. The result
+does not depend on whether PC changed as a whole.
+
+```{r}
+st <- res$structure$combined
+print(head(st[, c("Set", "Size", "Background_size", "Direction", "FDR_primary")], 8),
+      digits = 2, row.names = FALSE)
+```
+
+| Column | Meaning |
+|---|---|
+| `Parent` | group inside which the set is tested |
+| `Feature` | structural feature and the chain it refers to |
+| `Group`, `Set` | the set, alone and with its parent |
+| `Size`, `Background_size` | lipids in the set and other lipids of the parent |
+| other columns | as in the class results; FDR is BH across all structure-defined sets |
+
+A set needs at least `min_n` lipids, and at least `min_n` other lipids in
+its parent. `res$structure$features` gives the structural features of
+every lipid.
+
+```{r, fig.height = 5.5}
+res$plots$structure$structure_sets
+```
+
+# The lipid table: `lipid_table()`
+
+One row per lipid, for reading, filtering and supplementary tables.
+
+```{r}
+lt <- res$lipid_table
+pick <- match(c("Cer", "PC O", "PG", "PC", "LPC"), lt$LipidClass)
+print(lt[pick, c("Lipid", "LipidClass", "Linkage", "Sum_composition", "Chain_1", "Chain_2")],
+      row.names = FALSE)
+print(lt[pick, c("Lipid", "Chain_roles", "Analysed_chain")], row.names = FALSE)
+```
+
+| Column | Meaning |
+|---|---|
+| `Lipid`, `LipidClass`, `LipidCategory` | name, class, LIPID MAPS category |
+| `Linkage` | acyl (ester), alkyl ether (O-), plasmalogen (P-), or ether not resolved |
+| `Sphingoid_base` | for sphingolipids, e.g. d18:1 |
+| `Total_carbons`, `Total_double_bonds`, `Sum_composition` | sum over all chains; for P- notation the vinyl-ether bond is counted |
+| `N_chains` | chains resolved by the name; 0 for a sum-only name |
+| `Chain_1` ... `Chain_4` | each chain, e.g. `18:1` |
+| `Chain_1_carbons`, `Chain_1_double_bonds`, ... | carbons and double bonds of each chain |
+| `Chain_roles` | what the chains are: sn-1, sn-2; sphingoid base, N-acyl; or positions not specified |
+| `Double_bond_positions` | positions when the name gives them, e.g. `18:1(9Z)` |
+| `Structure_level` | sum composition; chains, positions not specified; chains with positions; double-bond positions |
+| `Analysed_chain` | the chain that entered the position-specific analysis |
+| `Chain_analysis` | which analyses the lipid entered, or why not |
+| `logFC`, `t`, `P.Value`, `adj.P.Val`, `AveExpr` | the statistics |
+
+`lipid_table(res, detail = "compact")` shows chains as text only;
+`detail = "full"` adds the double-bond positions of each chain.
+
+# Figures
+
+## Set enrichment plots
+
+```{r}
+names(res$plots$lsea)
+```
+
+| Name | Plot | How to read it |
+|---|---|---|
+| `bubble_<level>` | primary engine | x = effect; size = lipids; filled = significant, open = not |
+| `bubble_ks_<level>`, `bubble_fgsea_<level>` | one engine | same, for that engine |
+| `bubble_combined_<level>` | concordance | shape shows which engines call the set significant |
+| `barplot_<level>` | effect per set | coloured bars = significant, by direction |
+| `running_sum_<level>_<set>` | GSEA running-sum plot | the curve rises where set members concentrate in the ranking |
+| `dist_<level>` | log2FC of every lipid per set | boxes ordered by median; thick black border = significant |
+| `dist_sig_<level>` | the same, significant sets only | |
+
+Levels are `01_Class`, `02_LMAPS` and `03_Functional`.
+
+```{r, fig.height = 4.2}
+res$plots$lsea$bubble_01_Class
+```
+
+```{r, fig.height = 5}
+res$plots$lsea$dist_01_Class
+```
+
+```{r, eval = has_fgsea, fig.height = 3.8}
+rs <- grep("^running_sum", names(res$plots$lsea), value = TRUE)
+res$plots$lsea[[rs[1]]]
+```
+
+To redraw one plot with other settings:
+
+```{r, eval = FALSE}
+plot_lsea(res$lsea, which = "bubble", bubble_label = c("FDR", "n"), publication = TRUE)
+plot_lsea(res$lsea, which = "running_sum", running_sum_sets = c("Cer", "PC O"))
+plot_distribution(res$input$data, res$lsea, "LipidClass", sig_only = TRUE, label_angle = 90)
+```
+
+`publication = TRUE` removes subtitles and captions; `figure_legend()`
+gives the same information as text, for enrichment plots, chain plots
+(`"tile_Cer"`, `"trend_length_species_PC"`) and `"structure_sets"`.
+
+## Style: `lsea_style()`
+
+One style object works in every plot function and in `easyLSEA(style = )`.
+
+| Argument | Meaning |
+|---|---|
+| `palette` | `"default"`, `"brand"`, `"purple_green"`, `"grey"` |
+| `low`, `mid`, `high` | colours for lower, no change, higher in the case group |
+| `sig_point`, `ns_point`, `curve` | points and curve of trend plots |
+| `concordance` | colours of Both, fgsea only, KS only, Neither |
+| `font_family`, `base_size` | font and size |
+| `title`, `subtitle`, `caption`, `x_lab`, `y_lab` | replace a label; `""` removes it |
+| `legend_position`, `legend_title` | legend |
+| `grid`, `theme` | grid lines; any ggplot2 theme as the base |
+| `wrap_width` | long subtitles and captions are wrapped at this many characters (default 95) |
+
+```{r, fig.height = 4.2}
+st_brand <- lsea_style(palette = "brand", base_size = 12, grid = FALSE,
+                       title = "Lipid classes, high-fat diet")
+plot_lsea(res$lsea, which = "bubble", style = st_brand, publication = TRUE)[[1]]
+```
+
+All plots are ggplot objects, so `+ ggplot2::theme(...)` and
+`ggplot2::ggsave()` also work.
+
+# Reporting and export
+
+## Methods text and figure legends
+
+```{r}
+cat(strsplit(methods_text(res), "\n\n")[[1]][1])
+```
+
+`methods_text(res, lang = "es")` gives the Spanish version. The text is
+written from the parameters actually used, and ends with the references
+to cite.
+
+```{r}
+figure_legend(res, "bubble_01_Class")
+```
+
+## Reproducing a run
+
+`reproduce_script()` writes a standalone R script with the exact
+parameters. It checks that the input file is the one originally analysed
+(SHA-256) and re-creates the tables.
+
+```{r, eval = FALSE}
+reproduce_script(res, data_path = "input_data.csv", file = "reproduce.R")
+```
+
+`res$meta` stores the parameters (`$params`), package versions
+(`$versions`), the input checksum (`$input_sha256`) and the date.
+
+## Exporting: `export_lsea()`
+
+```{r, eval = FALSE}
+export_lsea(res, dir = "results", format = c("csv", "excel", "pdf", "png", "html"))
+```
+
+It creates a folder named after the comparison and the date:
+
+| File | Content |
+|---|---|
+| `tables/lsea_combined.csv` | set results (section 6.4) |
+| `tables/lsea_results_ks.csv`, `lsea_results_fgsea.csv`, `lsea_results_camera.csv` | per-engine tables (the camera file only in sample mode) |
+| `tables/lsea_camera_sensitivity.csv` | cameraPR sensitivity analysis (DE-table mode) |
+| `tables/lsea_set_membership.csv` | one row per set member |
+| `tables/lipid_table.csv` | one row per lipid (section 9) |
+| `tables/analysed_lipids.csv` | analysed lipids with annotation |
+| `tables/qc_removed.csv`, `qc_identical_statistics.csv` | quality-control log |
+| `tables/chain_results.csv` | chain status of every lipid |
+| `tables/chain_parsed.csv`, `chain_wide.csv` | chain tables |
+| `tables/chain_trends.csv` | trend tests |
+| `tables/structure_sets.csv` | structure-defined sets |
+| `results.xlsx` | the same tables as sheets, plus a metadata sheet |
+| `plots/` | every figure, as PDF and/or PNG |
+| `methods.txt` | Methods paragraph, English and Spanish |
+| `reproduce.R`, `parameters.json`, `sessionInfo.txt` | reproducibility files |
+| `report.html` | report with the summary, QC counts, result tables, main figures and Methods text (format `"html"`) |
+
+# Interpreting results
+
+1. **Start with the QC log.** Check that the removed rows are the ones you
+   expect and that the class counts make sense.
+2. **Read the primary result.** `Significant`, `Direction` and the effect
+   (`NES` or `DirectionalScore`). Treat sets with `Small_set = TRUE`
+   carefully.
+3. **Check robustness.** `Concordance` between engines and, in DE-table
+   mode, the camera sensitivity table. With sample data, use sample mode.
+4. **Look inside significant classes.** The distribution plot shows
+   whether all lipids move or only some; the leading edge names them.
+5. **Then the structure.** Chain trends and structure-defined sets say
+   whether the change depends on chain length, unsaturation, linkage or
+   sphingoid base.
+6. **Report** with `methods_text()` and include `qc_removed.csv` and
+   `lipid_table.csv` as supplementary tables.
+
+Limits to keep in mind:
+
+- The tests are competitive: a result depends on which lipids were
+  measured.
+- DE-table results assume independent lipids and are exploratory.
+- Chain analysis is only as detailed as the names. For "_" names the sn-2
+  position is assumed.
+- For classes analysed on all chains (TG, DG), every chain carries the
+  fold change of the whole lipid. A rise at 20:4 means that TG containing
+  20:4 went up.
+- Abundance-based weights reflect ionisation efficiency as well as amount.
+
+# Troubleshooting
+
+| Message or symptom | Cause and solution |
+|---|---|
+| `Column 'LipidName' not found in 'data'` | set `lipid_col` (and `fc_col`, `pval_col`) to your column names |
+| `rank_metric = 't' needs a moderated t column` | give `t_col`, or use `rank_metric = "signed_logp"` |
+| `primary_engine = 'fgsea' but that engine does not run` | install fgsea, or set `engine`/`primary_engine` consistently |
+| `No set has at least min_n = 5 lipids` | lower `min_n`, or check the annotation in `res$input$data` |
+| Many lipids in `qc$removed` as `unannotated` | names not recognised; try `annotator = "lipidAnnotator"` or supply `class_col` |
+| Few lipids chain-analysed | names are sum compositions; use the species level |
+| `No molecular-level chain data for: PC` | same cause; use `level = "species"` |
+| Internal standards still present | they carry no label in the name; supply `istd_col` |
+| Results differ from version 0.2.1 | see `NEWS.md`; standards and duplicates are removed, ether lipids are separate, one engine decides |
+
+# Function reference
+
+| Function | Purpose |
+|---|---|
+| `easyLSEA()` | full pipeline |
+| `prepare_lipids()` | quality control and annotation |
+| `annotate_lipids()`, `annotate_lipid()` | annotation only |
+| `run_lsea()` | set enrichment |
+| `plot_lsea()`, `plot_distribution()` | enrichment figures |
+| `parse_lipid_chains()`, `default_chain_config()` | chain parsing |
+| `chain_trends()` | chain trend tests |
+| `plot_chains()`, `compare_chains()` | chain figures |
+| `run_structure_sets()`, `structure_features()`, `plot_structure_sets()` | structure-defined sets |
+| `lipid_table()` | one-row-per-lipid summary |
+| `lsea_style()` | figure style |
+| `methods_text()`, `figure_legend()`, `reproduce_script()` | reporting |
+| `export_lsea()` | files on disk |
+
+# References
+
+- Benjamini Y, Hochberg Y (1995) J R Stat Soc B 57:289-300.
+- Gatti DM, et al. (2010) BMC Genomics 11:574.
+- Korotkevich G, et al. (2021) bioRxiv. doi:10.1101/060012
+- Liebisch G, et al. (2020) J Lipid Res 61:1539-1555.
+- Mohamed A, Molendijk J, Hill MM (2020) J Proteome Res 19:2890-2897.
+- Phipson B, Smyth GK (2010) Stat Appl Genet Mol Biol 9:39.
+- Subramanian A, et al. (2005) PNAS 102:15545-15550.
+- Wu D, Smyth GK (2012) Nucleic Acids Res 40:e133.
+- Xiao Y, et al. (2014) Bioinformatics 30:801-807.
+
+```{r}
+sessionInfo()
+```
