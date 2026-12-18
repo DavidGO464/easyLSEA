@@ -6,38 +6,48 @@
 \usage{
 plot_lsea(
   lsea_result,
-  which = c("bubble_ks", "bubble_fgsea", "bubble_combined", "barplot", "running_sum"),
-  fdr_thresh = 0.05,
-  case_lbl = "Case",
-  ref_lbl = "Reference",
-  bubble_label = c("FDR", "DS", "NES", "n")
+  which = c("bubble", "bubble_ks", "bubble_fgsea", "bubble_combined", "barplot",
+    "running_sum"),
+  fdr_thresh = NULL,
+  case_lbl = NULL,
+  ref_lbl = NULL,
+  bubble_label = c("FDR", "DS", "NES", "n"),
+  running_sum_sets = NULL,
+  publication = FALSE,
+  base_size = 11
 )
 }
 \arguments{
-\item{lsea_result}{Named list returned by \code{\link{run_lsea}}.}
+\item{lsea_result}{Output of \code{\link{run_lsea}} (or the \code{$lsea}
+element of an \code{easyLSEA} result).}
 
-\item{which}{Character vector. Which plots to generate:
-\code{"bubble_ks"}, \code{"bubble_fgsea"}, \code{"bubble_combined"},
-\code{"barplot"}, \code{"running_sum"}. Default: all.}
+\item{which}{Plots to build: \code{"bubble"} (primary engine),
+\code{"bubble_ks"}, \code{"bubble_fgsea"}, \code{"bubble_combined"}
+(primary effect, concordance as shape), \code{"barplot"},
+\code{"running_sum"}.}
 
-\item{fdr_thresh}{Numeric(1). Significance threshold for highlighting.
-Default: \code{0.05}.}
+\item{fdr_thresh}{FDR threshold; default: the one used by \code{run_lsea}.}
 
-\item{case_lbl}{Character(1). Case label for plot annotations.}
+\item{case_lbl, ref_lbl}{Group labels.}
 
-\item{ref_lbl}{Character(1). Reference label for plot annotations.}
+\item{bubble_label}{Statistics printed beside bubbles: any of
+\code{"FDR"}, \code{"DS"}, \code{"NES"}, \code{"n"}.}
 
-\item{bubble_label}{Character vector. Which statistics to display next to
-each bubble. Any subset of \code{"FDR"}, \code{"DS"} (KS plots only),
-\code{"NES"} (fgsea plots only), and \code{"n"}. Default: all four.}
+\item{running_sum_sets}{Sets (\code{"Level::Group"} or group names of the
+first level) for running-sum plots. Default: significant sets of the
+first level, at most 12.}
+
+\item{publication}{Logical. Drop subtitles and captions (their content is
+available from \code{\link{figure_legend}}).}
+
+\item{base_size}{Base font size.}
 }
 \value{
 Named list of \code{ggplot} objects.
 }
 \description{
-Produces bubble, barplot, and running sum plots from a \code{run_lsea()}
-result. Returns a named list of \code{\link[ggplot2]{ggplot}} objects.
-}
-\seealso{
-\code{\link{run_lsea}}, \code{export_lsea()}
+Bubble plots (primary engine, each engine, or both engines combined),
+an effect barplot and running-sum (enrichment) plots. Significance is
+always the primary engine's FDR unless the plot is engine-specific, and is
+shown by filled (significant) versus open (not significant) symbols.
 }

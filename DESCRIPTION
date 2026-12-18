@@ -1,6 +1,6 @@
 Package: easyLSEA
 Title: Lipid Set Enrichment Analysis with Dual KS and 'fgsea' Engines
-Version: 0.2.1
+Version: 0.2.9000
 Authors@R: 
     person("David", "Guardamino Ojeda",
            role = c("aut", "cre"),
@@ -24,12 +24,17 @@ Encoding: UTF-8
 Depends:
     R (>= 4.1.0)
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 8.0.0
 Imports: 
     ggplot2,
+    stats,
+    utils,
     withr
 Suggests: 
+    BiocParallel,
+    digest,
     fgsea,
+    jsonlite,
+    limma,
     knitr,
     openxlsx,
     rmarkdown,
@@ -41,3 +46,4 @@ LazyData: true
 Config/testthat/edition: 3
 VignetteBuilder: knitr
 Language: en-US
+Config/roxygen2/version: 8.1.0

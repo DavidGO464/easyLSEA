@@ -1,318 +1,314 @@
 # R/easyLSEA.R
-# Main wrapper — orchestrates annotation, LSEA, and chain analysis.
+# Main wrapper: QC -> annotation -> enrichment -> chain analysis -> plots.
 
-#' Lipid Set Enrichment Analysis — full pipeline
+#' Lipid Set Enrichment Analysis: full pipeline
 #'
-#' One-call interface to the complete easyLSEA workflow:
-#' lipid annotation, KS and/or fgsea enrichment across three biological
-#' levels (class, LIPID MAPS category, functional category), and fatty
-#' acid chain analysis. Returns a structured \code{easyLSEA_result} object
-#' that can be plotted and exported.
+#' One call runs quality control (\code{\link{prepare_lipids}}), lipid set
+#' enrichment (\code{\link{run_lsea}}) across lipid class, LIPID MAPS
+#' category and functional category, and structure-aware fatty acyl chain
+#' analysis (\code{\link{parse_lipid_chains}}).
 #'
-#' @param data A \code{data.frame} with at least a lipid name column and
-#'   a numeric fold-change column. Additional columns (p-values,
-#'   confidence ranks, abundance) are used when present.
-#' @param lipid_col Character(1). Name of the lipid identifier column.
-#'   Default: \code{"LipidName"}.
-#' @param fc_col Character(1). Name of the log2 fold-change column.
-#'   Default: \code{"logFC"}.
-#' @param pval_col Character(1) or \code{NULL}. Name of the raw p-value
-#'   column. Used to compute the pi-value rank metric for fgsea.
-#'   Default: \code{"P.Value"}.
-#' @param case_lbl Character(1). Label for the case group, used in output
-#'   tables and plot titles. Default: \code{"Case"}.
-#' @param ref_lbl Character(1). Label for the reference group.
-#'   Default: \code{"Reference"}.
-#' @param engine Character(1). Enrichment engine: \code{"ks"},
-#'   \code{"fgsea"}, or \code{"both"}. Default: \code{"both"}.
-#' @param annotator Character(1). Lipid annotation method:
-#'   \code{"internal"} (built-in regex classifier) or
-#'   \code{"lipidAnnotator"} (requires optional package).
-#'   Default: \code{"internal"}.
-#' @param run_chains Logical(1). Whether to run fatty acid chain analysis
-#'   in addition to LSEA. Default: \code{TRUE}.
-#' @param min_rank Character(1). Minimum confidence rank for chain analysis.
-#'   Ranks are ordered \code{A > B > C > D > E > P}. Lipids with rank lower
-#'   than \code{min_rank} (and rank \code{"P"} or \code{NA}) are excluded
-#'   from chain parsing. Default: \code{"E"} (include all except P and NA).
-#'   Only used when \code{run_chains = TRUE} and a rank column is present.
-#' @param group_cols Character vector. Grouping columns to test in LSEA.
-#'   If \code{NULL} (default), uses the three standard levels:
-#'   \code{LipidClass}, \code{LipidCategory_LMAPS},
-#'   \code{LipidCategory_functional}.
-#' @param min_n Integer(1). Minimum set size to test. Default: \code{3L}.
-#' @param n_perm Integer(1). KS permutations for \code{DS_perm_pval}.
-#'   Default: \code{2000L}.
-#' @param fgsea_nperm Integer(1). fgsea Monte Carlo permutations.
-#'   Default: \code{10000L}.
-#' @param plots Logical(1). Whether to generate \pkg{ggplot2} objects.
-#'   Set to \code{FALSE} to skip plotting and reduce runtime.
-#'   Default: \code{TRUE}.
-#' @param bubble_label Character vector. Which statistics to show next to
-#'   each bubble in the LSEA bubble plots. Any subset of \code{"FDR"},
-#'   \code{"DS"} (KS only), \code{"NES"} (fgsea only), and \code{"n"}.
-#'   Use fewer to shorten labels. Default: all four.
-#' @param output Character(1). Return format when both modules run:
-#'   \code{"combined"} returns a single \code{easyLSEA_result};
-#'   \code{"separate"} returns a named list with elements \code{lsea}
-#'   and \code{chains}. Default: \code{"combined"}.
-#' @param seed Integer(1) or \code{NULL}. RNG seed for reproducibility.
-#'   Passed to \code{\link[withr]{with_seed}} — does not alter the
-#'   user's global RNG state. Default: \code{42L}.
-#' @param verbose Logical(1). Print progress messages. Default: \code{TRUE}.
+#' Two input modes:
+#' \describe{
+#'   \item{DE-table mode}{\code{data} is a differential-analysis table (one
+#'     row per lipid with log2FC and, ideally, moderated t and p-values).
+#'     fgsea is the default primary engine. Results assume independent lipids
+#'     and are exploratory; a \code{limma::cameraPR} sensitivity analysis over
+#'     fixed inter-lipid correlations is reported when t is available.}
+#'   \item{Sample mode}{\code{expr} is a normalized log2 abundance matrix
+#'     (lipids x samples) and \code{samples} a sample sheet. limma computes the
+#'     differential table and \code{limma::camera}, which estimates the
+#'     correlation between lipids of each set, is the default primary engine.}
+#' }
 #'
-#' @return An object of class \code{easyLSEA_result}: a named list with
-#'   five slots.
-#'   \describe{
-#'     \item{\code{$meta}}{Named list: call, date, labels, engine, counts.}
-#'     \item{\code{$lsea}}{Named list: \code{results} (data.frame with KS
-#'       and/or fgsea statistics), \code{combined} (merged table with
-#'       Convergence column).}
-#'     \item{\code{$chains}}{Named list: \code{parsed} and \code{summary}
-#'       from \code{\link{parse_lipid_chains}}, or \code{NULL} if
-#'       \code{run_chains = FALSE}.}
-#'     \item{\code{$plots}}{Named list of \code{ggplot} objects, or
-#'       \code{NULL} if \code{plots = FALSE}.}
-#'     \item{\code{$input}}{Named list: \code{data} (annotated input),
-#'       \code{group_cols}.}
-#'   }
-#'   When \code{output = "separate"}, returns
-#'   \code{list(lsea = ..., chains = ...)} instead.
+#' @inheritParams prepare_lipids
+#' @inheritParams run_lsea
+#' @param data DE table (DE-table mode), or optional lipid annotations to
+#'   merge by \code{lipid_col} in sample mode (e.g. class or ISTD flags).
+#' @param run_chains Run the chain analysis.
+#' @param structure_sets Also test structure-defined sets
+#'   (\code{\link{run_structure_sets}}); needs \code{run_chains = TRUE}.
+#' @param min_rank Minimum identification confidence rank for chain analysis.
+#' @param group_cols Levels to test (default: class, LIPID MAPS category,
+#'   functional category).
+#' @param expr Sample mode: numeric matrix or data.frame of log2 abundances,
+#'   rows = lipids (row names = lipid names), columns = samples.
+#' @param samples Sample mode: data.frame with one row per column of
+#'   \code{expr}, in the same order or with a \code{sample_id_col}.
+#' @param sample_group_col Column of \code{samples} holding the group; must
+#'   contain \code{case_lbl} and \code{ref_lbl}.
+#' @param sample_id_col Optional column of \code{samples} matching
+#'   \code{colnames(expr)}.
+#' @param covariates Optional columns of \code{samples} added to the limma
+#'   design (e.g. batch, sex).
+#' @param plots Build ggplot2 objects.
+#' @param bubble_label Statistics printed beside bubbles.
+#' @param output \code{"combined"} (an \code{easyLSEA_result}) or
+#'   \code{"separate"} (list of \code{lsea} and \code{chains}).
+#' @param n_perm,fgsea_nperm See \code{\link{run_lsea}}.
 #'
-#' @seealso
-#'   \code{\link{annotate_lipids}} for standalone annotation,
-#'   \code{\link{run_lsea}} for the enrichment engine,
-#'   \code{\link{parse_lipid_chains}} for chain analysis,
-#'   \code{\link{plot_lsea}}, \code{\link{plot_chains}},
-#'   \code{export_lsea()} to save results.
+#' @return An \code{easyLSEA_result}: \code{meta} (resolved parameters,
+#'   package versions, input SHA-256, timestamp), \code{qc} (the
+#'   \code{prepare_lipids()} log), \code{lsea} (\code{run_lsea()} output),
+#'   \code{chains}, \code{plots} and \code{input} (the analysed table).
 #'
 #' @examples
-#' data("lipid_example", package = "easyLSEA")
-#'
-#' result <- easyLSEA(
-#'   data      = lipid_example,
-#'   lipid_col = "LipidName",
-#'   fc_col    = "logFC",
-#'   case_lbl  = "NASH",
-#'   ref_lbl   = "Control",
-#'   engine    = "ks",
-#'   plots     = FALSE
-#' )
-#'
-#' print(result)
-#' head(result$lsea$results)
+#' f <- system.file("extdata", "lipidr_example1.csv", package = "easyLSEA")
+#' d <- read.csv(f)
+#' res <- easyLSEA(d, lipid_col = "Molecule", case_lbl = "HighFat_water",
+#'                 ref_lbl = "NormalDiet_water", engine = "ks", n_perm = 200L,
+#'                 run_chains = FALSE, plots = FALSE, verbose = FALSE)
+#' res
 #'
 #' @export
 easyLSEA <- function(
-    data,
-    lipid_col   = "LipidName",
-    fc_col      = "logFC",
-    pval_col    = "P.Value",
-    case_lbl    = "Case",
-    ref_lbl     = "Reference",
-    engine      = c("both", "ks", "fgsea"),
-    annotator   = c("internal", "lipidAnnotator"),
-    run_chains  = TRUE,
-    min_rank    = "E",
-    group_cols  = NULL,
-    min_n       = 3L,
-    n_perm      = 2000L,
-    fgsea_nperm = 10000L,
-    plots        = TRUE,
-    bubble_label = c("FDR", "DS", "NES", "n"),
-    output       = c("combined", "separate"),
-    seed         = 42L,
-    verbose      = TRUE
+    data           = NULL,
+    lipid_col      = "LipidName",
+    fc_col         = "logFC",
+    pval_col       = "P.Value",
+    t_col          = "t",
+    aveexpr_col    = "AveExpr",
+    adj_pval_col   = "adj.P.Val",
+    class_col      = NULL,
+    istd_col       = NULL,
+    case_lbl       = "Case",
+    ref_lbl        = "Reference",
+    engine         = c("both", "fgsea", "ks"),
+    primary_engine = NULL,
+    rank_metric    = c("auto", "t", "signed_logp", "pi", "logFC", "pi_value"),
+    ks_stat        = c("rank_metric", "logFC"),
+    fdr_thresh     = 0.05,
+    p_adjust_scope = c("level", "global"),
+    annotator      = c("internal", "lipidAnnotator"),
+    ether          = c("separate", "merge"),
+    dedup          = c("max_abundance", "first", "mean", "none"),
+    collapse_identical = TRUE,
+    keep_unannotated_in_background = FALSE,
+    run_chains     = TRUE,
+    structure_sets = TRUE,
+    min_rank       = "E",
+    group_cols     = NULL,
+    min_n          = 5L,
+    n_perm         = 2000L,
+    fgsea_nperm    = 10000L,
+    expr           = NULL,
+    samples        = NULL,
+    sample_group_col = "Group",
+    sample_id_col  = NULL,
+    covariates     = NULL,
+    camera_sensitivity = c(0, 0.01, 0.05, 0.1),
+    plots          = TRUE,
+    bubble_label   = c("FDR", "DS", "NES", "n"),
+    output         = c("combined", "separate"),
+    seed           = 42L,
+    verbose        = TRUE
 ) {
-
-  engine    <- match.arg(engine)
-  annotator <- match.arg(annotator)
-  output    <- match.arg(output)
+  engine <- match.arg(engine); rank_metric <- match.arg(rank_metric)
+  ks_stat <- match.arg(ks_stat); p_adjust_scope <- match.arg(p_adjust_scope)
+  annotator <- match.arg(annotator); ether <- match.arg(ether)
+  dedup <- match.arg(dedup); output <- match.arg(output)
   bubble_label <- match.arg(bubble_label, several.ok = TRUE)
-
+  params <- mget(names(formals(sys.function())), envir = environment())
   call_time <- Sys.time()
 
-  # -- 1. Validate input ------------------------------------------------------
-  .validate_input(data, lipid_col, fc_col)
-
-  # -- 2. Annotate lipids -----------------------------------------------------
-  if (verbose) message("[1/4] Annotating lipids...")
-
-  annotated <- annotate_lipids(
-    data          = data,
-    lipid_col     = lipid_col,
-    method        = annotator,
-    verbose       = verbose
-  )
-
-  # -- 3. Set grouping levels -------------------------------------------------
-  if (is.null(group_cols)) {
-    group_cols <- intersect(
-      c("LipidClass", "LipidCategory_LMAPS", "LipidCategory_functional"),
-      names(annotated)
-    )
+  # -- 0. Sample mode: limma DE table -----------------------------------------------
+  camera <- NULL
+  sample_mode <- !is.null(expr)
+  if (sample_mode) {
+    if (dedup == "mean") stop("dedup = 'mean' is not available in sample mode.", call. = FALSE)
+    if (verbose) message("[0/4] Sample mode: limma differential analysis...")
+    sm <- .limma_de(expr, samples, sample_group_col, sample_id_col, covariates,
+                    case_lbl, ref_lbl)
+    de <- sm$table; names(de)[1L] <- lipid_col
+    if (!is.null(data)) {
+      if (!lipid_col %in% names(data))
+        stop("Annotation 'data' has no column ", sQuote(lipid_col), ".", call. = FALSE)
+      ann <- data[, setdiff(names(data), c(fc_col, pval_col, t_col, aveexpr_col,
+                                           adj_pval_col, "B")), drop = FALSE]
+      ann <- ann[!duplicated(ann[[lipid_col]]), , drop = FALSE]
+      de <- cbind(de, ann[match(de[[lipid_col]], ann[[lipid_col]]),
+                          setdiff(names(ann), lipid_col), drop = FALSE])
+    }
+    data <- de; fc_col <- "logFC"; pval_col <- "P.Value"; t_col <- "t"
+    aveexpr_col <- "AveExpr"; adj_pval_col <- "adj.P.Val"
   }
+  if (is.null(data)) stop("Provide 'data' (DE table) or 'expr' and 'samples'.", call. = FALSE)
 
-  if (length(group_cols) == 0L)
-    stop("No grouping columns found after annotation. ",
-         "Check that annotation produced LipidClass columns.",
-         call. = FALSE)
+  # -- 1. QC and annotation ----------------------------------------------------------
+  if (verbose) message("[1/4] Quality control and annotation...")
+  prep <- prepare_lipids(
+    data, lipid_col = lipid_col, fc_col = fc_col, pval_col = pval_col,
+    t_col = t_col, aveexpr_col = aveexpr_col, adj_pval_col = adj_pval_col,
+    class_col = class_col, istd_col = istd_col, annotator = annotator,
+    ether = ether, dedup = dedup, collapse_identical = collapse_identical,
+    keep_unannotated_in_background = keep_unannotated_in_background,
+    verbose = FALSE)
+  annotated <- prep$data
+  if (sample_mode) {
+    y <- sm$y[annotated$.row, , drop = FALSE]
+    rownames(y) <- annotated$.lipid_id
+    camera <- list(y = y, design = sm$design, contrast = sm$contrast)
+  }
+  if (is.null(group_cols))
+    group_cols <- intersect(c("LipidClass", "LipidCategory_LMAPS",
+                              "LipidCategory_functional"), names(annotated))
 
-  # -- 4. LSEA ----------------------------------------------------------------
-  if (verbose) message("[2/4] Running LSEA (engine = '", engine, "')...")
-
+  # -- 2. Enrichment ------------------------------------------------------------------
+  if (verbose) message("[2/4] Lipid set enrichment...")
   lsea_out <- run_lsea(
-    data        = annotated,
-    group_cols  = group_cols,
-    fc_col      = fc_col,
-    pval_col    = pval_col,
-    lipid_id_col = lipid_col,
-    case_lbl    = case_lbl,
-    ref_lbl     = ref_lbl,
-    engine      = engine,
-    min_n       = min_n,
-    n_perm      = n_perm,
-    fgsea_nperm = fgsea_nperm,
-    seed        = seed,
-    verbose     = FALSE
-  )
+    annotated, group_cols = group_cols, fc_col = fc_col, pval_col = prep$qc$columns$pval,
+    t_col = prep$qc$columns$t, lipid_id_col = ".lipid_id", case_lbl = case_lbl,
+    ref_lbl = ref_lbl, engine = engine, primary_engine = primary_engine,
+    rank_metric = rank_metric, ks_stat = ks_stat, fdr_thresh = fdr_thresh,
+    p_adjust_scope = p_adjust_scope, min_n = min_n, n_perm = n_perm,
+    fgsea_nperm = fgsea_nperm, camera = camera,
+    camera_sensitivity = camera_sensitivity, seed = seed, verbose = FALSE)
 
-  # -- 5. Chain analysis ------------------------------------------------------
+  # -- 3. Chain analysis ---------------------------------------------------------------
   chains_out <- NULL
-
   if (run_chains) {
-    if (verbose) message("[3/4] Running chain analysis...")
+    if (verbose) message("[3/4] Chain analysis...")
     chains_out <- tryCatch(
-      parse_lipid_chains(
-        data      = annotated,
-        lipid_col = lipid_col,
-        class_col = "LipidClass",
-        min_rank  = min_rank
-      ),
+      suppressMessages(parse_lipid_chains(annotated, lipid_col = lipid_col,
+                                          class_col = "LipidClass", min_rank = min_rank)),
       error = function(e) {
-        warning("Chain analysis failed: ", conditionMessage(e),
-                "\nReturning NULL for $chains.", call. = FALSE)
-        NULL
-      }
-    )
+        warning("Chain analysis failed: ", conditionMessage(e), call. = FALSE); NULL
+      })
   }
 
-  # -- 6. Plots ---------------------------------------------------------------
+  # -- 3b. Structure-defined sets -------------------------------------------------------
+  structure_out <- NULL
+  if (run_chains && structure_sets && !is.null(chains_out)) {
+    structure_out <- tryCatch(run_structure_sets(
+      annotated, chains = chains_out, lipid_col = lipid_col, min_n = min_n,
+      camera = camera, fc_col = fc_col, pval_col = prep$qc$columns$pval,
+      t_col = prep$qc$columns$t, case_lbl = case_lbl, ref_lbl = ref_lbl,
+      engine = engine, primary_engine = lsea_out$params$primary_engine,
+      rank_metric = lsea_out$params$rank_metric, ks_stat = ks_stat,
+      fdr_thresh = fdr_thresh, n_perm = n_perm, fgsea_nperm = fgsea_nperm,
+      seed = seed),
+      error = function(e) {
+        warning("Structure-defined sets failed: ", conditionMessage(e), call. = FALSE); NULL
+      })
+  }
+
+  # -- 4. Plots ------------------------------------------------------------------------
   plot_list <- NULL
-
   if (plots) {
-    if (verbose) message("[4/4] Generating plots...")
-    plot_list <- list()
-
-    plot_list$lsea <- tryCatch(
-      plot_lsea(
-        lsea_result  = lsea_out,
-        case_lbl     = case_lbl,
-        ref_lbl      = ref_lbl,
-        bubble_label = bubble_label
-      ),
-      error = function(e) {
-        warning("LSEA plot generation failed: ", conditionMessage(e),
-                call. = FALSE)
-        NULL
-      }
-    )
-
-    # Distribution boxplots — one per grouping level
-    dist_plots <- list()
-    for (gcol in group_cols) {
-      lbl <- switch(gcol,
-                    LipidClass               = "01_Class",
-                    LipidCategory_LMAPS      = "02_LMAPS",
-                    LipidCategory_functional = "03_Functional",
-                    gcol
-      )
-      key <- paste0("dist_", lbl)
-      dist_plots[[key]] <- tryCatch(
-        plot_distribution(
-          data        = annotated,
-          lsea_result = lsea_out,
-          group_col   = gcol,
-          fc_col      = fc_col,
-          case_lbl    = case_lbl,
-          ref_lbl     = ref_lbl
-        ),
-        error = function(e) {
-          warning("Distribution plot failed for ", gcol, ": ",
-                  conditionMessage(e), call. = FALSE)
-          NULL
-        }
-      )
-      # sig_only variant
-      key_sig <- paste0("dist_sig_", lbl)
-      dist_plots[[key_sig]] <- tryCatch(
-        plot_distribution(
-          data        = annotated,
-          lsea_result = lsea_out,
-          group_col   = gcol,
-          fc_col      = fc_col,
-          case_lbl    = case_lbl,
-          ref_lbl     = ref_lbl,
-          sig_only    = TRUE
-        ),
-        error = function(e) NULL
-      )
+    if (verbose) message("[4/4] Plots...")
+    plot_list <- list(lsea = plot_lsea(lsea_out, bubble_label = bubble_label))
+    for (gcol in names(lsea_out$sets)) {
+      k <- .level_key(gcol)
+      plot_list$lsea[[paste0("dist_", k)]] <- plot_distribution(
+        annotated, lsea_out, gcol, fc_col = fc_col)
+      plot_list$lsea[[paste0("dist_sig_", k)]] <- plot_distribution(
+        annotated, lsea_out, gcol, fc_col = fc_col, sig_only = TRUE)
     }
-    plot_list$lsea <- c(plot_list$lsea,
-                        Filter(Negate(is.null), dist_plots))
-
-    if (!is.null(chains_out) && !is.null(chains_out$parsed) &&
-        nrow(chains_out$parsed) > 0L) {
-      plot_list$chains <- tryCatch(
-        plot_chains(
-          chains_result = chains_out,
-          case_lbl      = case_lbl,
-          ref_lbl       = ref_lbl
-        ),
+    plot_list$lsea <- Filter(Negate(is.null), plot_list$lsea)
+    if (!is.null(chains_out)) {
+      cp <- function(lv) tryCatch(
+        suppressWarnings(suppressMessages(plot_chains(
+          chains_out, case_lbl = case_lbl, ref_lbl = ref_lbl,
+          fdr_thresh = fdr_thresh, level = lv))),
         error = function(e) {
-          warning("Chain plot generation failed: ", conditionMessage(e),
-                  call. = FALSE)
-          NULL
-        }
-      )
+          warning("Chain plots (", lv, ") failed: ", conditionMessage(e), call. = FALSE); NULL
+        })
+      plot_list$chains <- c(if (nrow(chains_out$parsed)) cp("molecular"),
+                            if (nrow(chains_out$species)) cp("species"))
     }
+    if (!is.null(structure_out) && nrow(structure_out$combined))
+      plot_list$structure <- list(structure_sets = plot_structure_sets(structure_out))
   }
 
-  # -- 7. Assemble result object ----------------------------------------------
-  result <- structure(
-    list(
-      meta = list(
-        call       = match.call(),
-        date       = call_time,
-        case_lbl   = case_lbl,
-        ref_lbl    = ref_lbl,
-        engine     = engine,
-        annotator  = annotator,
-        n_lipids   = nrow(data),
-        group_cols = group_cols
-      ),
-      lsea   = lsea_out,
-      chains = chains_out,
-      plots  = plot_list,
-      input  = list(
-        data       = annotated,
-        group_cols = group_cols
-      )
-    ),
-    class = "easyLSEA_result"
-  )
-
-  if (verbose) message("Done. Use print(), plot(), or export_lsea() to explore results.")
-
-  # -- 8. Return --------------------------------------------------------------
-  if (output == "separate") {
-    return(list(
-      lsea   = result$lsea,
-      chains = result$chains
-    ))
-  }
-
+  # -- 5. Result ------------------------------------------------------------------------
+  params$data <- NULL; params$expr <- NULL; params$samples <- NULL
+  params[c("engine", "rank_metric", "ks_stat", "p_adjust_scope", "annotator",
+           "ether", "dedup", "output")] <-
+    list(engine, rank_metric, ks_stat, p_adjust_scope, annotator, ether, dedup, output)
+  params$primary_engine <- lsea_out$params$primary_engine
+  params$rank_metric_used <- lsea_out$params$rank_metric
+  params$group_cols <- group_cols
+  params$sample_mode <- sample_mode
+  result <- structure(list(
+    meta = list(
+      params = params,
+      versions = .versions(),
+      input_sha256 = .sha256_df(data),
+      date = call_time,
+      case_lbl = case_lbl, ref_lbl = ref_lbl,
+      engine = engine, primary_engine = lsea_out$params$primary_engine,
+      fdr_thresh = fdr_thresh, n_lipids = nrow(data),
+      n_analysed = nrow(annotated), group_cols = group_cols,
+      levels_tested = names(lsea_out$sets),
+      sample_mode = sample_mode,
+      design = if (sample_mode) list(n_samples = ncol(sm$y), n_case = sm$n_case,
+                                     n_ref = sm$n_ref, covariates = covariates) else NULL),
+    qc = prep$qc,
+    lsea = lsea_out,
+    chains = chains_out,
+    structure = structure_out,
+    plots = plot_list,
+    input = list(data = annotated, group_cols = group_cols)
+  ), class = "easyLSEA_result")
+  if (verbose) message("Done. ", sum(lsea_out$combined$Significant), " significant set(s). ",
+                       "See print(), summary(), methods_text() and export_lsea().")
+  if (output == "separate") return(list(lsea = result$lsea, chains = result$chains))
   result
+}
+
+#' limma differential analysis for sample mode
+#' @noRd
+.limma_de <- function(expr, samples, group_col, sample_id_col, covariates,
+                      case_lbl, ref_lbl) {
+  if (!requireNamespace("limma", quietly = TRUE))
+    stop("Sample mode needs limma: BiocManager::install('limma').", call. = FALSE)
+  y <- as.matrix(expr)
+  if (!is.numeric(y)) stop("'expr' must be numeric.", call. = FALSE)
+  if (is.null(rownames(y))) stop("'expr' needs row names (lipid names).", call. = FALSE)
+  if (is.null(samples) || !is.data.frame(samples))
+    stop("Sample mode needs a 'samples' data.frame.", call. = FALSE)
+  if (!is.null(sample_id_col)) {
+    m <- match(colnames(y), as.character(samples[[sample_id_col]]))
+    if (anyNA(m)) stop("Some columns of 'expr' are not in samples$", sample_id_col, ".", call. = FALSE)
+    samples <- samples[m, , drop = FALSE]
+  } else if (nrow(samples) != ncol(y)) {
+    stop("'samples' must have one row per column of 'expr'.", call. = FALSE)
+  }
+  grp <- as.character(samples[[group_col]])
+  keep <- grp %in% c(case_lbl, ref_lbl)
+  if (sum(grp == case_lbl) < 2L || sum(grp == ref_lbl) < 2L)
+    stop("Need at least 2 samples in each of '", case_lbl, "' and '", ref_lbl,
+         "' (column ", group_col, ").", call. = FALSE)
+  y <- y[, keep, drop = FALSE]; samples <- samples[keep, , drop = FALSE]
+  group <- factor(grp[keep], levels = c(ref_lbl, case_lbl))
+  covs <- samples[, covariates, drop = FALSE]
+  design <- stats::model.matrix(stats::as.formula(
+    paste("~ group", if (length(covariates)) paste("+", paste(covariates, collapse = " + ")) else "")),
+    data = cbind(data.frame(group = group), covs))
+  fit <- limma::eBayes(limma::lmFit(y, design))
+  tt <- limma::topTable(fit, coef = 2L, number = Inf, sort.by = "none")
+  list(table = data.frame(lipid = rownames(y), logFC = tt$logFC, AveExpr = tt$AveExpr,
+                          t = tt$t, P.Value = tt$P.Value, adj.P.Val = tt$adj.P.Val,
+                          B = tt$B, stringsAsFactors = FALSE),
+       y = y, design = design, contrast = 2L,
+       n_case = sum(group == case_lbl), n_ref = sum(group == ref_lbl))
+}
+
+#' @noRd
+.versions <- function() {
+  v <- function(p) if (requireNamespace(p, quietly = TRUE))
+    as.character(utils::packageVersion(p)) else NA_character_
+  list(easyLSEA = v("easyLSEA"), fgsea = v("fgsea"), limma = v("limma"),
+       ggplot2 = v("ggplot2"), R = R.version.string,
+       platform = R.version$platform, os = utils::sessionInfo()$running %||% NA)
+}
+
+#' SHA-256 of a data.frame's CSV representation (stable across R versions)
+#' @noRd
+.sha256_df <- function(df) {
+  if (!requireNamespace("digest", quietly = TRUE)) return(NA_character_)
+  txt <- paste(utils::capture.output(utils::write.csv(df, row.names = FALSE)), collapse = "\n")
+  digest::digest(txt, algo = "sha256", serialize = FALSE)
 }
 
 # -- S3 methods ---------------------------------------------------------------
@@ -321,83 +317,60 @@ easyLSEA <- function(
 #'
 #' @param x An \code{easyLSEA_result} object.
 #' @param ... Ignored.
-#' @return Invisibly returns the input \code{easyLSEA_result} object
-#'   (\code{x}). Called for its side effect of printing a formatted
-#'   summary of the enrichment results to the console.
+#' @return \code{x}, invisibly.
 #' @export
 print.easyLSEA_result <- function(x, ...) {
-
-  cat("-- easyLSEA result ", strrep("-", 44), "\n", sep = "")
-  cat(sprintf("  Comparison : %s vs %s\n", x$meta$case_lbl, x$meta$ref_lbl))
-  cat(sprintf("  Date       : %s\n", format(x$meta$date, "%Y-%m-%d %H:%M")))
-  cat(sprintf("  Engine     : %s\n", x$meta$engine))
-  cat(sprintf("  Lipids     : %d\n", x$meta$n_lipids))
-  cat(sprintf("  Levels     : %s\n", paste(x$meta$group_cols, collapse = ", ")))
-
-  if (!is.null(x$lsea$ks)) {
-    n_sig_ks <- sum(x$lsea$ks$FDR_LSEA < 0.05, na.rm = TRUE)
-    cat("-- LSEA (KS) ", strrep("-", 47), "\n", sep = "")
-    cat(sprintf("  Significant sets (FDR < 0.05): %d\n", n_sig_ks))
-    if (n_sig_ks > 0L) {
-      top <- x$lsea$ks[order(x$lsea$ks$KS_pval), ][1L, ]
-      cat(sprintf("  Top hit: %s  (DS = %.2f, FDR = %.3f)\n",
-                  top$Group, top$DirectionalScore, top$FDR_LSEA))
-    }
+  m <- x$meta; cmb <- x$lsea$combined
+  cat("-- easyLSEA result ", strrep("-", 42), "\n", sep = "")
+  cat(sprintf("  Comparison     : %s vs %s\n", m$case_lbl, m$ref_lbl))
+  cat(sprintf("  Mode           : %s\n", if (isTRUE(m$sample_mode)) "sample-level (limma + camera)" else "DE table"))
+  cat(sprintf("  Lipids         : %d input, %d analysed\n", m$n_lipids, m$n_analysed))
+  cat(sprintf("  Primary engine : %s (FDR < %g decides significance)\n", m$primary_engine, m$fdr_thresh))
+  cat(sprintf("  Rank metric    : %s\n", x$lsea$params$rank_metric))
+  cat(sprintf("  Levels tested  : %s\n", paste(m$levels_tested, collapse = ", ")))
+  if (nrow(x$lsea$skipped_levels))
+    cat(sprintf("  Not re-tested  : %s\n", paste0(x$lsea$skipped_levels$Level, " (identical to ",
+                                                   x$lsea$skipped_levels$identical_to, ")", collapse = "; ")))
+  sig <- cmb[cmb$Significant, , drop = FALSE]
+  cat(sprintf("  Significant    : %d of %d sets\n", nrow(sig), nrow(cmb)))
+  if (nrow(sig)) {
+    top <- utils::head(sig[order(sig$P_primary), ], 8L)
+    cat(paste0("    ", top$Group, " (", top$Direction, ", FDR = ",
+               formatC(top$FDR_primary, format = "e", digits = 1), ")", collapse = "\n"), "\n")
   }
-
-  if (!is.null(x$lsea$fgsea)) {
-    n_sig_fg <- sum(x$lsea$fgsea$FDR_fgsea < 0.05, na.rm = TRUE)
-    cat("-- LSEA (fgsea) ", strrep("-", 44), "\n", sep = "")
-    cat(sprintf("  Significant sets (FDR < 0.05): %d\n", n_sig_fg))
-    if (n_sig_fg > 0L) {
-      top <- x$lsea$fgsea[order(x$lsea$fgsea$fgsea_pval), ][1L, ]
-      cat(sprintf("  Top hit: %s  (NES = %.2f, FDR = %.3f)\n",
-                  top$Group, top$NES, top$FDR_fgsea))
-    }
-  }
-
+  if (isTRUE(cmb$Assumes_independent_lipids[1L]))
+    cat("  Note: exploratory; the test assumes independent lipids (see ?run_lsea).\n")
   if (!is.null(x$chains)) {
-    n_parsed <- if (!is.null(x$chains$parsed)) nrow(x$chains$parsed) else 0L
-    cat("-- Chain analysis ", strrep("-", 42), "\n", sep = "")
-    cat(sprintf("  Chain observations parsed: %d\n", n_parsed))
+    cat(sprintf("  Chain analysis : %d lipids position-specific, %d by sum composition\n",
+                sum(x$chains$summary$status == "parsed"), nrow(x$chains$species)))
+    tr <- x$chains$trends
+    if (!is.null(tr) && nrow(tr))
+      cat(sprintf("  Chain trends   : %d of %d with FDR < %g\n",
+                  sum(tr$FDR < m$fdr_thresh), nrow(tr), m$fdr_thresh))
   }
-
-  cat(strrep("-", 60), "\n", sep = "")
-  cat("  Use result$lsea$results, result$chains$parsed to access data.\n")
-  cat("  Use export_lsea() to save all outputs.\n")
-
+  if (!is.null(x$structure) && nrow(x$structure$combined)) {
+    st <- x$structure$combined
+    cat(sprintf("  Structure sets : %d of %d significant\n", sum(st$Significant), nrow(st)))
+    top <- utils::head(st[st$Significant, ], 6L)
+    if (nrow(top)) cat(paste0("    ", top$Set, " [", top$Feature, "] (", top$Direction, ", FDR = ",
+                              formatC(top$FDR_primary, format = "e", digits = 1), ")", collapse = "\n"), "\n")
+  }
+  cat("  Tables: x$lsea$combined, x$qc$removed, x$chains$summary\n")
   invisible(x)
 }
 
 #' Summary method for easyLSEA_result
 #'
 #' @param object An \code{easyLSEA_result} object.
-#' @param padj_cutoff Numeric(1). FDR threshold for significant sets.
-#'   Default: \code{0.05}.
 #' @param ... Ignored.
-#' @return Invisibly returns the input \code{easyLSEA_result} object
-#'   (\code{object}). Called for its side effect of printing a summary
-#'   table of the significant lipid sets to the console.
+#' @return The significant sets (data.frame), invisibly.
 #' @export
-summary.easyLSEA_result <- function(object, padj_cutoff = 0.05, ...) {
-
-  cat("easyLSEA summary\n\n")
-
-  if (!is.null(object$lsea$combined)) {
-    df <- object$lsea$combined
-    sig <- df[!is.na(df$FDR_LSEA) & df$FDR_LSEA < padj_cutoff, ]
-    cat(sprintf("Significant sets (KS FDR < %.2f): %d / %d tested\n",
-                padj_cutoff, nrow(sig), nrow(df)))
-    if (nrow(sig) > 0L) {
-      cat("\n")
-      print(sig[order(sig$KS_pval),
-                intersect(c("Level", "Group", "N_group",
-                            "DirectionalScore", "FDR_LSEA",
-                            "NES", "FDR_fgsea", "Convergence"),
-                          names(sig))],
-            row.names = FALSE)
-    }
-  }
-
-  invisible(object)
+summary.easyLSEA_result <- function(object, ...) {
+  cmb <- object$lsea$combined
+  sig <- cmb[cmb$Significant, intersect(c("Level", "Group", "Size", "Direction",
+              "FDR_primary", "NES", "DirectionalScore", "Concordance"), names(cmb)), drop = FALSE]
+  cat(sprintf("Significant sets (%s FDR < %g): %d of %d tested\n",
+              object$meta$primary_engine, object$meta$fdr_thresh, nrow(sig), nrow(cmb)))
+  if (nrow(sig)) print(sig, row.names = FALSE)
+  invisible(sig)
 }

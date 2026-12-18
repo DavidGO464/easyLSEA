@@ -5,23 +5,28 @@ S3method(print,easyLSEA_result)
 S3method(summary,easyLSEA_result)
 export(annotate_lipid)
 export(annotate_lipids)
+export(chain_trends)
 export(default_chain_config)
 export(easyLSEA)
 export(export_lsea)
+export(figure_legend)
+export(methods_text)
 export(parse_lipid_chains)
 export(plot_chains)
 export(plot_distribution)
 export(plot_lsea)
+export(plot_structure_sets)
 export(prepare_lipids)
+export(reproduce_script)
 export(run_lsea)
+export(run_structure_sets)
+export(structure_features)
 importFrom(ggplot2,
   aes,
   coord_cartesian,
-  coord_flip,
   element_blank,
   element_rect,
   element_text,
-  facet_wrap,
   geom_boxplot,
   geom_col,
   geom_hline,
@@ -35,7 +40,6 @@ importFrom(ggplot2,
   labs,
   scale_color_manual,
   scale_fill_gradient2,
-  scale_size_continuous,
   theme,
   theme_bw,
   unit
@@ -55,7 +59,7 @@ importFrom(stats,
   quantile,
   sd,
   setNames,
-  weighted.mean
+  var
 )
 importFrom(utils,
   head,

@@ -25,24 +25,70 @@
 #' @export
 default_chain_config <- function() {
   list(
-    # sn-2 chain: PC, PE, PE O
-    # sn-1 relatively conserved; sn-2 is the biologically variable position.
-    sn2    = c("PC", "PE", "PE O"),
-    # N-acyl chain: sphingolipids with resolved "/" or "_" notation.
-    # GlcCer, Hex2Cer, Hex3Cer follow the same logic as HexCer: sphingoid
-    # base (d18:1) is conserved; N-acyl chain drives species diversity.
+    # sn-2 chain: the main site of acyl remodelling (Lands cycle) in PC and PE.
+    # Ether glycerophospholipids are included: their sn-1 chain is the
+    # ether-linked alkyl/alkenyl chain, so sn-2 carries the only acyl chain.
+    sn2    = c("PC", "PE", "PC O", "PE O", "PS O", "PG O", "PI O"),
+    # N-acyl chain: sphingolipids. The sphingoid base is conserved; the
+    # amide-linked fatty acid drives species diversity.
     nacyl  = c("SM", "Cer", "HexCer", "GlcCer", "Hex2Cer", "Hex3Cer"),
-    # Long format: one row per acyl chain.
-    # TG: 3 chains; DG, PS, PG, PA: 2 chains; CL: 4 chains (dedicated parser).
-    # PI has its own dedicated parser (.parse_pi) and is not listed here.
+    # Every acyl chain, one row per chain.
+    # TG: 3 chains; DG, PS, PG, PA: 2 chains; PI and CL have dedicated parsers.
     long   = c("TG", "DG", "PS", "PG", "PA"),
-    # Single chain: lyso-species, acylcarnitines, free fatty acids, cholesteryl esters.
+    # Single acyl chain.
     single = c("LPC", "LPE", "LPI", "LPG", "LPA", "LPS", "CAR", "FFA", "FA", "CE"),
-    # Excluded: ether lipids with ambiguous chain assignment, or no acyl chain.
-    excl   = c("PC O", "PS O", "PG O", "TG O", "DG O",
-               "MG", "CerPE", "SHexCer", "PE-Cer",
-               "FC", "ST", "CoQ", "DGDG", "MGDG", "FAHFA", "Unknown")
+    # Excluded from the position-specific analysis: no single remodelled acyl
+    # position (ether glycerolipids), no acyl chain, or not a chain-bearing
+    # class. These lipids still enter the species-level (sum composition)
+    # analysis when their name gives one.
+    excl   = c("TG O", "DG O", "MG O", "LPC O", "LPE O",
+               "MG", "CerPE", "SHexCer", "PE-Cer", "SPB", "SPBP",
+               "FC", "ST", "CoQ", "DGDG", "MGDG", "FAHFA", "BA", "Oxylipin",
+               "Unknown", "Ambiguous")
   )
+}
+
+#' Normalise chain tokens before parsing
+#'
+#' Removes the "C" prefix some tools put before acyl chains
+#' ("Cer d18:1/C16:0", "PC aa C36:2") and ether suffixes ("16:0e", "18:1p").
+#' For merged features ("A | B") the first name is used.
+#' @noRd
+.clean_chain_name <- function(name) {
+  x <- sub("\\s*\\|.*$", "", name)
+  x <- gsub("(?<![A-Za-z])C(?=[0-9]+:[0-9])", "", x, perl = TRUE)
+  x <- gsub("([0-9]+:[0-9]+)[ep](?![A-Za-z])", "\\1", x, perl = TRUE)
+  x
+}
+
+#' Does the name state sn-positions ("/") or only the chains ("_")?
+#' @noRd
+.sn_evidence <- function(name) {
+  if (grepl("[0-9]+:[0-9]+[^_/|]*/\\s*[0-9]", name, perl = TRUE)) "stated"
+  else if (grepl("[0-9]+:[0-9]+[^_/|]*_\\s*[0-9]", name, perl = TRUE)) "assumed"
+  else NA_character_
+}
+
+#' Sum composition (total carbons : double bonds) of a lipid name
+#'
+#' From a sum name ("PC 34:1") or by adding resolved chains
+#' ("PC 16:0/18:1", "SM d18:1/16:0"). For plasmalogen notation the vinyl-ether
+#' double bond is counted, so P-x:y is recorded as x:(y+1), identical to its
+#' isobaric O- notation.
+#' @return c(cl, cs) or NA.
+#' @noRd
+.sum_composition <- function(name) {
+  x <- .clean_chain_name(name)
+  plasm <- grepl("[ (]P-[0-9]", x) || grepl("[0-9]+:[0-9]+p(?![A-Za-z])", sub("\\s*\\|.*$", "", name), perl = TRUE)
+  inner <- if (grepl("\\(.*[0-9]+:[0-9]+.*/.*\\)", x)) sub("^[^(]*\\((.*)\\).*$", "\\1", x) else x
+  inner <- gsub("\\([^):]*\\)", "", inner)                    # drop (9Z), (OH), (d7)
+  tok <- regmatches(inner, gregexpr("[0-9]+:[0-9]+", inner))[[1L]]
+  tok <- tok[tok != "0:0"]
+  if (!length(tok)) return(c(cl = NA_integer_, cs = NA_integer_))
+  resolved <- grepl("[0-9]+:[0-9]+[^_/]*[_/]\\s*[A-Za-z]?[0-9]+:[0-9]", inner, perl = TRUE)
+  if (!resolved) tok <- tok[1L]
+  cl <- sum(as.integer(sub(":.*$", "", tok))); cs <- sum(as.integer(sub("^.*:", "", tok)))
+  c(cl = cl, cs = cs + as.integer(plasm))
 }
 
 # -- Low-level parsers (all @noRd, not exported) -------------------------------
@@ -437,8 +483,8 @@ parse_lipid_chains <- function(
   # Columns to carry through to the parsed output
   base_cols <- intersect(
     c(lipid_col, class_col, shorthand_col, rank_col,
-      "logFC", "AveExpr", "weight",
-      "t", "P.Value", "adj.P.Val", "B", "sig",
+      ".lipid_id", "logFC", "AveExpr", "weight",
+      "t", "P.Value", "adj.P.Val", "B", "sig", "is_ether", "is_plasmalogen",
       "Case", "Reference", "Comparison",
       "LipidClass_Full", "LipidCategory",
       "LipidCategory_LMAPS", "LipidCategory_functional"),
@@ -478,18 +524,27 @@ parse_lipid_chains <- function(
         Confidence_rank = lip_rank,
         status          = status_lbl,
         chain_type      = NA_character_,
+        sn_position     = NA_character_,
+        total_carbons   = NA_integer_,
+        total_unsat     = NA_integer_,
         stringsAsFactors = FALSE
       )
       next
     }
 
-    result <- .dispatch_chain(lip_name, lip_short, lip_cls, cls_config)
+    name_clean  <- .clean_chain_name(lip_name)
+    short_clean <- .clean_chain_name(lip_short)
+    result <- .dispatch_chain(name_clean, short_clean, lip_cls, cls_config)
+    sn_ev  <- if (identical(result$type, "sn2") && !is.null(result$data))
+      .sn_evidence(if (is.na(.sn_evidence(name_clean))) short_clean else name_clean)
+    else NA_character_
+    sumc   <- .sum_composition(lip_name)
 
     # Determine parsing status -- propagate class-specific exclusion labels
     status <- if (result$type == "excluded") {
       "excluded_class"
     } else if (is.null(result$data)) {
-      if      (grepl("0:0", lip_name, fixed = TRUE))       "excluded_lyso_unresolved"
+      if      (grepl("(?<![0-9])0:0(?![0-9])", name_clean, perl = TRUE)) "excluded_lyso_unresolved"
       else if (lip_cls == "SM")                            "excluded_sm_unresolved"
       else if (startsWith(result$type, "excluded_"))       result$type
       else                                                  "excluded_unresolved"
@@ -503,6 +558,9 @@ parse_lipid_chains <- function(
       Confidence_rank = lip_rank,
       status          = status,
       chain_type      = if (status == "parsed") result$type else NA_character_,
+      sn_position     = sn_ev,
+      total_carbons   = sumc[["cl"]],
+      total_unsat     = sumc[["cs"]],
       stringsAsFactors = FALSE
     )
 
@@ -516,6 +574,7 @@ parse_lipid_chains <- function(
       if (!col %in% names(parsed)) parsed[[col]] <- NA
     }
 
+    parsed$sn_position <- sn_ev
     base_rep           <- data[rep(i, n_rows_out), base_cols, drop = FALSE]
     rownames(base_rep) <- NULL
     rownames(parsed)   <- NULL
@@ -529,11 +588,33 @@ parse_lipid_chains <- function(
   summary_df <- if (length(summary_rows) > 0L) do.call(rbind, summary_rows) else data.frame()
   wide_df    <- .build_wide(parsed_df, lipid_col = lipid_col)
 
-  list(
+  # Species level: every lipid with a sum composition, whatever its class
+  keep_sp <- !is.na(summary_df$total_carbons) &
+    !startsWith(summary_df$status, "excluded_rank")
+  species_df <- data.frame()
+  if (any(keep_sp)) {
+    rows_sp <- which(keep_sp)
+    # summary rows follow the input row order one-to-one
+    species_df <- cbind(
+      data[rows_sp, base_cols, drop = FALSE],
+      data.frame(chain_type = "total",
+                 total_cl = summary_df$total_carbons[rows_sp],
+                 total_cs = summary_df$total_unsat[rows_sp],
+                 analysis_chain_cl = summary_df$total_carbons[rows_sp],
+                 analysis_chain_cs = summary_df$total_unsat[rows_sp],
+                 stringsAsFactors = FALSE))
+    rownames(species_df) <- NULL
+  }
+
+  out <- list(
     parsed  = parsed_df,
     summary = summary_df,
-    wide    = wide_df
+    wide    = wide_df,
+    species = species_df
   )
+  out$trends <- tryCatch(chain_trends(out, verbose = FALSE),
+                         error = function(e) NULL)
+  out
 }
 
 
@@ -650,10 +731,10 @@ parse_lipid_chains <- function(
 #' @noRd
 .method_lbl <- function(chain_type) {
   switch(chain_type,
-         sn2         = "sn-2 chain (sn-1 excluded)",
+         sn2         = "sn-2 chain (main site of acyl remodelling; sn-1 excluded)",
          nacyl       = "N-acyl chain (sphingoid base excluded)",
          total       = "Total chain (both acyl chains summed)",
-         long_format = "All acyl chains -- long format, weighted by abundance",
+         long_format = "All acyl chains (one point per chain)",
          single      = "Single acyl chain",
          "unknown"
   )
@@ -708,9 +789,9 @@ parse_lipid_chains <- function(
 #' @param fdr_thresh Numeric(1). FDR threshold to colour individual lipid
 #'   points in trend plots (red = FDR sig, grey = NS) and to label
 #'   significant counts in tile cells. Default: \code{0.05}.
-#' @param min_n_tile Integer(1). Minimum chain observations per class to
+#' @param min_n_tile Integer(1). Minimum number of lipids per class to
 #'   produce a tile plot. Default: \code{4L}.
-#' @param min_n_trend Integer(1). Minimum chain observations per class to
+#' @param min_n_trend Integer(1). Minimum number of lipids per class to
 #'   produce trend plots. Default: \code{5L}.
 #' @param smooth_method Character(1). Smoothing method for trend plots.
 #'   \code{"loess"} (default) fits a local polynomial; \code{"lm"} fits a
@@ -733,14 +814,11 @@ parse_lipid_chains <- function(
 #'   in trend plots, coloured by FDR significance. Default: \code{TRUE}.
 #'   Set to \code{FALSE} to show only the smoothing curve (cleaner for
 #'   classes with many lipids).
-#' @param trend_test Character(1). Statistical test to annotate on trend plots.
-#'   \code{"spearman"} (default) computes Spearman rank correlation between
-#'   chain position (length or unsaturation) and logFC across individual lipids,
-#'   reporting \eqn{\rho} and p-value. \code{"lm"} fits a weighted linear
-#'   regression (weighted by n observations per position) and reports the slope
-#'   \eqn{\beta} and p-value. \code{"none"} shows no statistical annotation.
-#'   Note: these tests are computed on the individual lipid observations, not
-#'   on the smoothed curve.
+#' @param trend_test Statistic annotated on trend plots, taken from
+#'   \code{\link{chain_trends}}: \code{"spearman"} (default) shows Spearman's
+#'   rho, \code{"lm"} the linear slope; both with the lipid-level permutation
+#'   p-value and its FDR. \code{"none"} shows no annotation. The smoothing
+#'   curve is a descriptive display and is not what is tested.
 #' @param trend_x_step_length Integer(1) or \code{NULL}. Step size for
 #'   x-axis tick marks in chain length trend plots. Default: \code{2L}
 #'   (every 2 carbons), suitable for the typical range of 8--36 carbons.
@@ -750,6 +828,18 @@ parse_lipid_chains <- function(
 #'   x-axis tick marks in unsaturation trend plots. Default: \code{1L}
 #'   (every double bond), suitable for the typical range of 0--8.
 #'   When \code{NULL}, ggplot2 chooses breaks automatically.
+#' @param level \code{"molecular"} (default): the structure-aware analysis on
+#'   the sn-2, N-acyl, single or individual acyl chains. \code{"species"}:
+#'   sum composition (total carbons and double bonds), which also covers
+#'   lipids whose names do not resolve individual chains.
+#' @param tile_weight \code{"none"} (default): plain mean log2FC per cell.
+#'   \code{"abundance"}: mean weighted by linear abundance (2^AveExpr).
+#' @param sig_col Optional 0/1 or logical column marking significant lipids.
+#'   By default significance is computed from \code{adj_pval_col} and
+#'   \code{fdr_thresh}.
+#' @param adj_pval_col Adjusted p-value column used to colour lipids.
+#' @param lfc_cutoff Optional minimum absolute log2FC for a lipid to be
+#'   marked significant. Default 0.
 #' @param tile_label Character(1). What to display inside each tile cell:
 #'   \code{"both"} (default) shows total and significant lipid counts;
 #'   \code{"n"} shows only the total; \code{"sig"} shows only significant;
@@ -781,30 +871,60 @@ plot_chains <- function(
     tile_label      = c("both", "n", "sig", "none"),
     trend_test          = c("spearman", "lm", "none"),
     trend_x_step_length = 2L,
-    trend_x_step_unsat  = 1L
+    trend_x_step_unsat  = 1L,
+    level               = c("molecular", "species"),
+    tile_weight         = c("none", "abundance"),
+    sig_col             = NULL,
+    adj_pval_col        = "adj.P.Val",
+    lfc_cutoff          = 0
 ) {
+  level       <- match.arg(level)
+  tile_weight <- match.arg(tile_weight)
 
   smooth_method <- match.arg(smooth_method)
   tile_label    <- match.arg(tile_label)
   trend_test    <- match.arg(trend_test)
 
-  df <- chains_result$parsed
+  df <- if (level == "species") chains_result$species else chains_result$parsed
+  name_tag <- if (level == "species") "species_" else ""
+  trends_tbl <- chains_result$trends
+  if (is.null(trends_tbl) || !nrow(trends_tbl))
+    trends_tbl <- tryCatch(chain_trends(chains_result, verbose = FALSE),
+                           error = function(e) data.frame())
+  if (nrow(trends_tbl)) trends_tbl <- trends_tbl[trends_tbl$level == level, , drop = FALSE]
 
   if (is.null(df) || nrow(df) == 0L) {
     message("No parsed chain data available -- returning empty list.")
     return(list())
   }
 
-  # Observation count per class
-  n_obs_cls    <- tapply(df[[1L]], df$LipidClass, length)
+  # Lipids (not chain observations) per class
+  lipid_key <- if (".lipid_id" %in% names(df)) df$.lipid_id else df[[1L]]
+  df <- df[, c(setdiff(names(df), ".lipid_key"))]
+  df <- cbind(data.frame(.lipid_key = lipid_key, stringsAsFactors = FALSE), df)
+  n_obs_cls    <- tapply(df[[1L]], df$LipidClass, function(z) length(unique(z)))
   classes_tile <- names(which(n_obs_cls >= min_n_tile))
   classes_trend <- names(which(n_obs_cls >= min_n_trend))
 
   # Determine logFC and sig columns (flexible names)
   fc_col  <- intersect(c("logFC", "log2FC"), names(df))[[1L]]
-  sig_col <- intersect(c("sig", "significant"), names(df))
-  has_sig <- length(sig_col) > 0L
-  if (has_sig) sig_col <- sig_col[[1L]]
+  # Significance of individual lipids: computed here from the adjusted
+  # p-value and fdr_thresh (optionally |log2FC| >= lfc_cutoff). A precomputed
+  # 0/1 column is used only when 'sig_col' is given explicitly.
+  if (!is.null(sig_col) && sig_col %in% names(df)) {
+    df$.sig <- as.integer(.as_flag(df[[sig_col]]))
+    sig_criterion <- paste0("column '", sig_col, "'")
+    has_sig <- TRUE
+  } else if (!is.null(adj_pval_col) && adj_pval_col %in% names(df)) {
+    df$.sig <- as.integer(!is.na(df[[adj_pval_col]]) & df[[adj_pval_col]] < fdr_thresh &
+                            abs(df[[fc_col]]) >= lfc_cutoff)
+    sig_criterion <- paste0(adj_pval_col, " < ", fdr_thresh,
+                            if (lfc_cutoff > 0) paste0(" and |log2FC| >= ", lfc_cutoff) else "")
+    has_sig <- TRUE
+  } else {
+    df$.sig <- 0L; sig_criterion <- "no adjusted p-value column"; has_sig <- FALSE
+  }
+  sig_col <- ".sig"
   # Weight column for loess smoothing:
   # Prefer AveExpr (LIMMA average log2 expression — proxy for abundance).
   # Weights are applied as 2^AveExpr to convert from log2 to linear scale,
@@ -816,6 +936,24 @@ plot_chains <- function(
   wt_is_log2 <- !is.null(wt_col) && wt_col == "AveExpr"
 
   plots <- list()
+  sn_note <- function(d) {
+    if ("sn_position" %in% names(d) && any(d$sn_position %in% "assumed"))
+      paste0("\nsn-position assumed for ", length(unique(d[[1L]][d$sn_position %in% "assumed"])),
+             " lipid(s) written with '_' (second chain taken as sn-2)")
+    else ""
+  }
+  trend_ann <- function(cls, axis) {
+    if (trend_test == "none" || !nrow(trends_tbl)) return(NULL)
+    r <- trends_tbl[trends_tbl$LipidClass == cls & trends_tbl$axis == axis, , drop = FALSE]
+    if (!nrow(r)) return(NULL)
+    unit <- if (axis == "length") "carbon" else "double bond"
+    est <- if (trend_test == "spearman") sprintf("Spearman \u03c1 = %+.2f", r$spearman_rho)
+    else sprintf("slope = %+.3f log2FC per %s%s", r$slope, unit,
+                 if (!is.na(r$slope_ci_low)) sprintf(" (95%% CI %+.3f to %+.3f)", r$slope_ci_low, r$slope_ci_high) else "")
+    paste0(est, ", permutation p = ", formatC(r$perm_pval, digits = 2, format = "g"),
+           ", FDR = ", formatC(r$FDR, digits = 2, format = "g"),
+           " (", r$n_lipids, " lipids; lipid-level test)")
+  }
 
   # -- Tile plots --------------------------------------------------------------
   for (cls in classes_tile) {
@@ -828,7 +966,9 @@ plot_chains <- function(
 
     tile <- do.call(rbind, lapply(unique(cell_key), function(k) {
       sub <- df_cls[cell_key == k, ]
-      wt  <- if (!is.null(wt_col)) sub[[wt_col]] else rep(1, nrow(sub))
+      wt  <- if (tile_weight == "abundance" && !is.null(wt_col)) {
+        if (wt_is_log2) 2^sub[[wt_col]] else sub[[wt_col]]
+      } else rep(1, nrow(sub))
       data.frame(
         cl_f       = sub$analysis_chain_cl[[1L]],
         cs_f       = sub$analysis_chain_cs[[1L]],
@@ -847,7 +987,7 @@ plot_chains <- function(
       ggplot2::geom_tile(color = "white", linewidth = 0.4) +
       ggplot2::scale_fill_gradient2(
         midpoint = 0, low = "#2166AC", mid = "white", high = "#E63946",
-        name = "weighted\nmean logFC"
+        name = if (tile_weight == "abundance") "abundance-\nweighted\nmean log2FC" else "mean\nlog2FC"
       ) +
       ggplot2::geom_text(
         ggplot2::aes(label = paste0(
@@ -862,28 +1002,30 @@ plot_chains <- function(
         subtitle = paste0(
           case_lbl, " vs ", ref_lbl, "  |  n = ", n_lip, " lipids  |  ",
           .method_lbl(ctype), "\n",
-          "fill = weighted mean logFC  |  n (n_sig*): lipids per cell",
-          if (has_sig) paste0(" (FDR < ", fdr_thresh, ")") else ""
+          "fill = ", if (tile_weight == "abundance") "abundance-weighted (2^AveExpr) " else "",
+          "mean log2FC  |  n (n_sig*): lipids per cell",
+          if (has_sig) paste0(" (* ", sig_criterion, ")") else "",
+          sn_note(df_cls)
         ),
         x = .axis_lbl(ctype, "cs"),
         y = .axis_lbl(ctype, "cl")
       ) +
       .theme_chain()
 
-    plots[[paste0("tile_", cls)]] <- p
+    plots[[paste0("tile_", name_tag, cls)]] <- p
   }
 
   # -- Trend plots: chain length ------------------------------------------------
   for (cls in classes_trend) {
     df_cls <- df[df$LipidClass == cls &
                    !is.na(df$analysis_chain_cl), ]
-    if (nrow(df_cls) < min_n_trend) next
+    if (length(unique(df_cls[[1L]])) < min_n_trend) next
     ctype  <- df_cls$chain_type[[1L]]
     n_lip  <- length(unique(df_cls[[1L]]))
     n_obs  <- nrow(df_cls)
 
     # Overfitting warning: small span + few observations
-    if (smooth_method == "loess" && smooth_span < 0.5 && n_obs < 10L)
+    if (FALSE && smooth_method == "loess" && smooth_span < 0.5 && n_obs < 10L)
       warning(cls, " trend_length: smooth_span=", smooth_span,
               " with only ", n_obs, " observations may overfit. ",
               "Consider increasing smooth_span.", call. = FALSE)
@@ -893,10 +1035,13 @@ plot_chains <- function(
     if (has_sig) {
       df_pts$sig_label <- ifelse(df_pts[[sig_col]] == 1L,
                                  paste0("FDR < ", fdr_thresh), "NS")
+      df_pts$sig_label <- factor(df_pts$sig_label,
+                                 levels = c(paste0("FDR < ", fdr_thresh), "NS"))
     } else {
       df_pts$sig_label <- "NS"
     }
 
+    axis_now <- "cl"
     # df_agg: weighted mean logFC per unique chain length position.
     # Used for the smoothing curve and statistical test to avoid
     # pseudoreplication (a TG with 3 chains would otherwise contribute
@@ -940,9 +1085,10 @@ plot_chains <- function(
             setNames("#E63946", paste0("FDR < ", fdr_thresh)),
             NS = "grey55"
           ),
-          name   = paste0("FDR < ", fdr_thresh),
-          labels = c(setNames("FDR sig", paste0("FDR < ", fdr_thresh)),
-                     NS = "NS")
+          name   = "Lipid",
+          labels = c(setNames(sig_criterion, paste0("FDR < ", fdr_thresh)),
+                     NS = "not significant"),
+          drop   = FALSE
         )
     }
 
@@ -955,8 +1101,16 @@ plot_chains <- function(
       alpha     = 0.18,
       linewidth = 0.9
     )
-    if (smooth_method == "loess")
+    # loess needs enough distinct positions; otherwise draw a straight line
+    n_pos <- nrow(if (exists("df_agg_unsat", inherits = FALSE) && identical(axis_now, "cs"))
+      df_agg_unsat else df_agg_length)
+    if (smooth_method == "loess" && n_pos < 8L) {
+      smooth_args$method <- "lm"
+    } else if (smooth_method == "loess") {
       smooth_args$method.args <- list(span = smooth_span)
+    }
+    if (n_pos < 4L) smooth_args$se <- FALSE
+    smooth_args$formula <- y ~ x
 
     # Curve fitted on aggregated means (one point per x position)
     p <- p + do.call(ggplot2::geom_smooth,
@@ -967,15 +1121,7 @@ plot_chains <- function(
                        smooth_args))
 
     # Statistical annotation — Spearman on aggregated means (no pseudoreplication)
-    ann_length <- .trend_annotation(
-      x          = df_agg_length$analysis_chain_cl,
-      y          = df_agg_length$mean_logFC,
-      weights    = df_agg_length$n_lip_pos,
-      test       = trend_test,
-      case_lbl   = case_lbl,
-      ref_lbl    = ref_lbl,
-      fdr_thresh = fdr_thresh
-    )
+    ann_length <- trend_ann(cls, "length")
 
     p <- p +
       ggplot2::labs(
@@ -983,14 +1129,16 @@ plot_chains <- function(
         subtitle = paste0(
           case_lbl, " vs ", ref_lbl,
           "  |  n=", n_lip, " lipids / ", n_obs, " chain obs",
-          "  |  method=", smooth_method,
-          if (smooth_method == "loess") paste0("  span=", smooth_span) else "",
+          "  |  curve=", smooth_args$method,
+          if (smooth_args$method == "loess") paste0(" (span ", smooth_span, ")")
+          else if (smooth_method == "loess") " (too few positions for loess)" else "",
           "\n", .method_lbl(ctype),
           "  |  ", wt_label_length,
-          if (!is.null(ann_length)) paste0("\n", ann_length) else ""
+          if (!is.null(ann_length)) paste0("\n", ann_length) else "",
+          sn_note(df_cls)
         ),
         x = .axis_lbl(ctype, "cl"),
-        y = paste0("logFC (", case_lbl, " / ", ref_lbl, ")")
+        y = paste0("log2 fold change (", case_lbl, " vs ", ref_lbl, ")")
       ) +
       .theme_chain() +
       ggplot2::theme(legend.position = "bottom") +
@@ -1013,20 +1161,20 @@ plot_chains <- function(
         }
       }
 
-    plots[[paste0("trend_length_", cls)]] <- p
+    plots[[paste0("trend_length_", name_tag, cls)]] <- p
   }
 
   # -- Trend plots: unsaturation ------------------------------------------------
   for (cls in classes_trend) {
     df_cls <- df[df$LipidClass == cls &
                    !is.na(df$analysis_chain_cs), ]
-    if (nrow(df_cls) < min_n_trend) next
+    if (length(unique(df_cls[[1L]])) < min_n_trend) next
     ctype  <- df_cls$chain_type[[1L]]
     n_lip  <- length(unique(df_cls[[1L]]))
     n_obs  <- nrow(df_cls)
 
     # Overfitting warning
-    if (smooth_method == "loess" && smooth_span < 0.5 && n_obs < 10L)
+    if (FALSE && smooth_method == "loess" && smooth_span < 0.5 && n_obs < 10L)
       warning(cls, " trend_unsat: smooth_span=", smooth_span,
               " with only ", n_obs, " observations may overfit. ",
               "Consider increasing smooth_span.", call. = FALSE)
@@ -1035,10 +1183,13 @@ plot_chains <- function(
     if (has_sig) {
       df_pts$sig_label <- ifelse(df_pts[[sig_col]] == 1L,
                                  paste0("FDR < ", fdr_thresh), "NS")
+      df_pts$sig_label <- factor(df_pts$sig_label,
+                                 levels = c(paste0("FDR < ", fdr_thresh), "NS"))
     } else {
       df_pts$sig_label <- "NS"
     }
 
+    axis_now <- "cs"
     # df_agg: weighted mean logFC per unique unsaturation position.
     df_agg_unsat <- do.call(rbind, lapply(
       split(df_cls, df_cls$analysis_chain_cs),
@@ -1077,9 +1228,10 @@ plot_chains <- function(
             setNames("#E63946", paste0("FDR < ", fdr_thresh)),
             NS = "grey55"
           ),
-          name   = paste0("FDR < ", fdr_thresh),
-          labels = c(setNames("FDR sig", paste0("FDR < ", fdr_thresh)),
-                     NS = "NS")
+          name   = "Lipid",
+          labels = c(setNames(sig_criterion, paste0("FDR < ", fdr_thresh)),
+                     NS = "not significant"),
+          drop   = FALSE
         )
     }
 
@@ -1091,8 +1243,16 @@ plot_chains <- function(
       alpha     = 0.18,
       linewidth = 0.9
     )
-    if (smooth_method == "loess")
+    # loess needs enough distinct positions; otherwise draw a straight line
+    n_pos <- nrow(if (exists("df_agg_unsat", inherits = FALSE) && identical(axis_now, "cs"))
+      df_agg_unsat else df_agg_length)
+    if (smooth_method == "loess" && n_pos < 8L) {
+      smooth_args$method <- "lm"
+    } else if (smooth_method == "loess") {
       smooth_args$method.args <- list(span = smooth_span)
+    }
+    if (n_pos < 4L) smooth_args$se <- FALSE
+    smooth_args$formula <- y ~ x
 
     # Curve fitted on aggregated means (one point per x position)
     p <- p + do.call(ggplot2::geom_smooth,
@@ -1103,15 +1263,7 @@ plot_chains <- function(
                        smooth_args))
 
     # Statistical annotation — Spearman on aggregated means (no pseudoreplication)
-    ann_unsat <- .trend_annotation(
-      x          = df_agg_unsat$analysis_chain_cs,
-      y          = df_agg_unsat$mean_logFC,
-      weights    = df_agg_unsat$n_lip_pos,
-      test       = trend_test,
-      case_lbl   = case_lbl,
-      ref_lbl    = ref_lbl,
-      fdr_thresh = fdr_thresh
-    )
+    ann_unsat <- trend_ann(cls, "unsaturation")
 
     p <- p +
       ggplot2::labs(
@@ -1119,14 +1271,16 @@ plot_chains <- function(
         subtitle = paste0(
           case_lbl, " vs ", ref_lbl,
           "  |  n=", n_lip, " lipids / ", n_obs, " chain obs",
-          "  |  method=", smooth_method,
-          if (smooth_method == "loess") paste0("  span=", smooth_span) else "",
+          "  |  curve=", smooth_args$method,
+          if (smooth_args$method == "loess") paste0(" (span ", smooth_span, ")")
+          else if (smooth_method == "loess") " (too few positions for loess)" else "",
           "\n", .method_lbl(ctype),
           "  |  ", wt_label_unsat,
-          if (!is.null(ann_unsat)) paste0("\n", ann_unsat) else ""
+          if (!is.null(ann_unsat)) paste0("\n", ann_unsat) else "",
+          sn_note(df_cls)
         ),
         x = .axis_lbl(ctype, "cs"),
-        y = paste0("logFC (", case_lbl, " / ", ref_lbl, ")")
+        y = paste0("log2 fold change (", case_lbl, " vs ", ref_lbl, ")")
       ) +
       .theme_chain() +
       ggplot2::theme(legend.position = "bottom") +
@@ -1149,7 +1303,7 @@ plot_chains <- function(
         }
       }
 
-    plots[[paste0("trend_unsat_", cls)]] <- p
+    plots[[paste0("trend_unsat_", name_tag, cls)]] <- p
   }
 
   message("Generated ", length(plots), " chain analysis plot(s).")
