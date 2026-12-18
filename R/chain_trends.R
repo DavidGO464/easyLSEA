@@ -135,9 +135,12 @@ structure_features <- function(data, chains, lipid_col = "LipidName") {
   eth <- if ("is_ether" %in% names(data)) data$is_ether else grepl(" O$", cls)
   merged <- grepl(" | ", nm, fixed = TRUE)
   pl <- if ("is_plasmalogen" %in% names(data)) data$is_plasmalogen else grepl("[ (]P-", nm)
-  data$str_linkage <- ifelse(!gpl, NA, ifelse(!eth, "diacyl",
+  # Lysophospholipids carry one acyl chain: they are not diacyl lipids and
+  # must not sit in the reference group of the ether-versus-diacyl contrast
+  lyso <- gpl & !eth & grepl("^(L[A-Z]|Lyso)", cls)
+  data$str_linkage <- ifelse(!gpl, NA, ifelse(lyso, "lyso (monoacyl)", ifelse(!eth, "diacyl",
                       ifelse(merged, "ether (O-/P- not resolved)",
-                      ifelse(pl, "plasmalogen (P-)", "alkyl ether (O-)"))))
+                      ifelse(pl, "plasmalogen (P-)", "alkyl ether (O-)")))))
   sph <- !is.na(data$LipidCategory_LMAPS) & data$LipidCategory_LMAPS == "Sphingolipids"
   data$str_sphingoid_base <- NA_character_
   data$str_sphingoid_base[sph] <- vapply(nm[sph], .sphingoid_base, character(1L))
@@ -231,7 +234,7 @@ run_structure_sets <- function(data, chains = NULL, lipid_col = "LipidName",
              "longest acyl chain" else basis))))
   }
   dots <- list(...)
-  res <- list()
+  res <- list(); failed <- list()
   for (u in universes) {
     sub <- feat[u$rows, , drop = FALSE]
     tab <- table(sub[[u$col]])
@@ -246,8 +249,13 @@ run_structure_sets <- function(data, chains = NULL, lipid_col = "LipidName",
     r <- tryCatch(suppressWarnings(do.call(run_lsea, c(list(
       data = sub, group_cols = ".str_group", lipid_id_col = ".lipid_id",
       min_n = min_n, camera = cam, camera_sensitivity = NULL, verbose = FALSE), dots))),
-      error = function(e) NULL)
-    if (is.null(r)) next
+      error = function(e) e)
+    if (inherits(r, "error")) {
+      # A failed test is reported, never dropped silently
+      failed[[length(failed) + 1L]] <- data.frame(Parent = u$parent, Feature = u$feature,
+        reason = conditionMessage(r), stringsAsFactors = FALSE)
+      next
+    }
     cmb <- r$combined
     cmb$Parent <- u$parent; cmb$Feature <- u$feature
     cmb$Background_size <- nrow(sub) - cmb$Size
@@ -255,7 +263,13 @@ run_structure_sets <- function(data, chains = NULL, lipid_col = "LipidName",
     res[[length(res) + 1L]] <- cmb
     params <- r$params
   }
-  if (!length(res)) return(list(combined = data.frame(), features = feat, params = NULL))
+  failed <- if (length(failed)) do.call(rbind, failed) else
+    data.frame(Parent = character(), Feature = character(), reason = character())
+  if (nrow(failed))
+    warning(nrow(failed), " structure-defined test(s) could not be run; see $failed.",
+            call. = FALSE)
+  if (!length(res)) return(list(combined = data.frame(), features = feat, params = NULL,
+                                failed = failed))
   cols <- Reduce(intersect, lapply(res, names))
   cmb <- do.call(rbind, lapply(res, `[`, cols))
   fdr <- params$fdr_thresh
@@ -267,7 +281,7 @@ run_structure_sets <- function(data, chains = NULL, lipid_col = "LipidName",
              "Primary_engine", "Direction", "P_primary", "FDR_primary", "Significant")
   cmb <- cmb[order(cmb$P_primary), c(front, setdiff(names(cmb), c(front, "Level")))]
   rownames(cmb) <- NULL
-  list(combined = cmb, features = feat,
+  list(combined = cmb, features = feat, failed = failed,
        params = c(params, list(p_adjust = "BH across all structure-defined sets")))
 }
 

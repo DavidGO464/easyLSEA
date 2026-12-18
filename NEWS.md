@@ -18,6 +18,15 @@ This release changes results. See "Why results differ from 0.2.1" below.
   `compare_chains()`.
 * Spanish text prints correctly when the manual is built in a non-UTF-8
   locale.
+* Sample mode failed when a level had a single testable set, because
+  `limma::camera()` then returns no FDR column; structure-defined sets in
+  that situation were dropped without notice. Failed structure tests are
+  now listed in `$structure$failed` with a warning.
+* Lysophospholipids were labelled `diacyl` in the linkage feature and so
+  sat in the reference group of the ether contrasts; they are now
+  `lyso (monoacyl)`.
+* A set that contains every ranked lipid is not tested (a competitive test
+  needs lipids outside the set); before, it stopped the analysis.
 * PDF export on macOS without XQuartz wrote no figures (`cairo_pdf()`
   needs XQuartz there); the Quartz PDF device is now used, and `pdf()` as
   a last resort. Chain-plot annotations no longer use the Greek beta.

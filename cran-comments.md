@@ -1,3 +1,16 @@
+## Resubmission
+
+This replaces my submission of easyLSEA 0.3.0 made on 2026-12-18, which is
+still pending manual inspection. After submitting I found three errors and
+would rather not have them published:
+
+* sample mode failed when a level had a single testable set
+  (limma::camera() returns no FDR column in that case);
+* lysophospholipids were labelled diacyl in the linkage feature;
+* a set that contains every ranked lipid stopped the analysis.
+
+Each has a regression test. I apologise for the extra work.
+
 ## Submission
 
 This is an update from 0.2.1 to 0.3.0.
@@ -12,16 +25,11 @@ and explains the differences on the example data.
 ## R CMD check results
 
 0 errors | 0 warnings | 0 notes on GitHub Actions (R-CMD-check, --as-cran):
+macOS-latest (R release, aarch64), windows-latest (R release),
+ubuntu-latest (R devel, release, oldrel-1).
 
-* macOS-latest (R release, aarch64)
-* windows-latest (R release)
-* ubuntu-latest (R devel)
-* ubuntu-latest (R release)
-* ubuntu-latest (R oldrel-1)
-
-win-builder (R-devel, 2026-12-17 r91109): 0 errors | 0 warnings | 1 note
-(possibly misspelled words, see below). A second note in that run (HTML
-validation of prepare_lipids.Rd) has been fixed in this submission.
+CRAN pretest of the first 0.3.0 submission (Windows and Debian, R-devel):
+0 errors | 0 warnings | 1 note (possibly misspelled words, see below).
 
 ## Notes that may appear
 

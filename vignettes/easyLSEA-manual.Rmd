@@ -722,7 +722,7 @@ Limits to keep in mind:
 | `Column 'LipidName' not found in 'data'` | set `lipid_col` (and `fc_col`, `pval_col`) to your column names |
 | `rank_metric = 't' needs a moderated t column` | give `t_col`, or use `rank_metric = "signed_logp"` |
 | `primary_engine = 'fgsea' but that engine does not run` | install fgsea, or set `engine`/`primary_engine` consistently |
-| `No set has at least min_n = 5 lipids` | lower `min_n`, or check the annotation in `res$input$data` |
+| `No set has at least min_n = 5 lipids and lipids outside it` | lower `min_n`, or check the annotation in `res$input$data` |
 | Many lipids in `qc$removed` as `unannotated` | names not recognised; try `annotator = "lipidAnnotator"` or supply `class_col` |
 | Few lipids chain-analysed | names are sum compositions; use the species level |
 | `No molecular-level chain data for: PC` | same cause; use `level = "species"` |

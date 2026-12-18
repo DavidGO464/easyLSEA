@@ -744,7 +744,7 @@ Límites que conviene tener presentes:
 | `Column 'LipidName' not found in 'data'` | indique en `lipid_col` (y `fc_col`, `pval_col`) los nombres de sus columnas |
 | `rank_metric = 't' needs a moderated t column` | indique `t_col`, o use `rank_metric = "signed_logp"` |
 | `primary_engine = 'fgsea' but that engine does not run` | instale fgsea, o haga coherentes `engine` y `primary_engine` |
-| `No set has at least min_n = 5 lipids` | reduzca `min_n`, o revise la anotación en `res$input$data` |
+| `No set has at least min_n = 5 lipids and lipids outside it` | reduzca `min_n`, o revise la anotación en `res$input$data` |
 | Muchos lípidos en `qc$removed` como `unannotated` | nombres no reconocidos; pruebe `annotator = "lipidAnnotator"` o entregue `class_col` |
 | Pocos lípidos con análisis de cadenas | los nombres son composiciones totales; use el nivel de especie |
 | `No molecular-level chain data for: PC` | la misma causa; use `level = "species"` |

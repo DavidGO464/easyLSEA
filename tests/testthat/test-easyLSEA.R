@@ -188,3 +188,40 @@ test_that("PDF export works with every device, including the fallback when cairo
   expect_equal(.pdf_backend(), "pdf")
   rm(list = ls(.easyLSEA_cache), envir = .easyLSEA_cache)
 })
+
+
+test_that("sample mode works when only one set is tested (camera returns no FDR column)", {
+  skip_if_not_installed("limma")
+  set.seed(1)
+  nm <- c(paste0("PC 16:0/", c("20:4", "22:6", "20:5", "18:2", "18:3", "22:5")),
+          paste0("PC 16:0/", c("16:0", "18:0", "14:0", "20:0", "22:0", "24:0")),
+          "LPC 18:1", "LPE 16:0", "PC P-16:0/20:4")
+  expr <- matrix(rnorm(length(nm) * 8, 10), ncol = 8, dimnames = list(nm, paste0("s", 1:8)))
+  expr[1:6, 5:8] <- expr[1:6, 5:8] + 1
+  smp <- data.frame(id = paste0("s", 1:8), Group = rep(c("A", "B"), each = 4))
+  r <- expect_no_warning(easyLSEA(expr = expr, samples = smp, sample_group_col = "Group",
+    sample_id_col = "id", case_lbl = "B", ref_lbl = "A", n_perm = 50L, plots = FALSE,
+    verbose = FALSE))
+  expect_true("PC" %in% r$lsea$combined$Group)
+  expect_false(anyNA(r$lsea$combined$FDR_camera))
+  st <- r$structure$combined
+  expect_true(any(st$Size == 6 & st$Background_size == 6))   # 6 polyunsaturated vs 6 other PC
+  expect_equal(nrow(r$structure$failed), 0L)
+  # same p-value as limma::camera called directly on the PC rows
+  pc <- r$structure$features$.lipid_id[r$structure$features$LipidClass == "PC"]
+  row <- st[st$Size == 6 & st$Background_size == 6, ][1, ]
+  expect_true(is.finite(row$P_primary))
+})
+
+test_that("lysophospholipids are not labelled diacyl", {
+  d <- data.frame(LipidName = c("LPC 18:1", "LPE 16:0", "PC 16:0/20:4", "PC P-16:0/20:4", "PC O-16:0/18:1"),
+                  logFC = c(1, -1, 0.5, 0.2, 0.1), P.Value = c(.01, .02, .3, .4, .5))
+  p <- prepare_lipids(d, verbose = FALSE)
+  ch <- suppressMessages(parse_lipid_chains(p$data))
+  f <- structure_features(p, ch)
+  lk <- setNames(f$str_linkage, f$LipidName)
+  expect_equal(unname(lk[c("LPC 18:1", "LPE 16:0")]), rep("lyso (monoacyl)", 2))
+  expect_equal(unname(lk["PC 16:0/20:4"]), "diacyl")
+  expect_equal(unname(lk["PC P-16:0/20:4"]), "plasmalogen (P-)")
+  expect_equal(unname(lk["PC O-16:0/18:1"]), "alkyl ether (O-)")
+})

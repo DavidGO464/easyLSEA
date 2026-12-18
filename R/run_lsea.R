@@ -165,7 +165,9 @@ utils::globalVariables(c("Size", "FDR_primary", "Significant", "Concordance", "l
                        sort = FALSE)
   data.frame(Group = rownames(res), Level = level, Size = res$NGenes,
              Correlation = res$Correlation, Direction_camera = res$Direction,
-             camera_pval = res$PValue, FDR_camera = res$FDR,
+             # limma::camera() returns no FDR column when only one set is tested
+             camera_pval = res$PValue,
+             FDR_camera = stats::p.adjust(res$PValue, method = "BH"),
              stringsAsFactors = FALSE)
 }
 
@@ -365,6 +367,9 @@ run_lsea <- function(
   for (gcol in group_cols) {
     s <- .build_sets(data, gcol, lipid_id_col)
     s <- s[lengths(s) >= min_n & lengths(s) <= max_n]
+    # A competitive test needs lipids outside the set: a set that holds every
+    # ranked lipid (one category in a targeted panel) cannot be tested
+    s <- s[lengths(s) < length(ids)]
     if (!length(s)) next
     key <- .partition_key(s)
     if (skip_identical_levels && key %in% seen) {
@@ -376,7 +381,7 @@ run_lsea <- function(
     sets_all[[gcol]] <- s
   }
   if (!length(sets_all))
-    stop("No set has at least min_n = ", min_n, " lipids.", call. = FALSE)
+    stop("No set has at least min_n = ", min_n, " lipids and lipids outside it.", call. = FALSE)
 
   ks_l <- fg_l <- cam_l <- campr_l <- list()
   for (gcol in names(sets_all)) {
