@@ -22,7 +22,12 @@
 #'   \code{<prefix>_<YYYY-MM-DD_HHMM>/}. Default: \code{"easyLSEA"}.
 #' @param format Character vector. One or more of \code{"csv"},
 #'   \code{"excel"}, \code{"pdf"}, \code{"png"}, \code{"html"}.
-#'   Default: \code{c("csv", "excel", "pdf")}.
+#'   Default: \code{c("csv", "excel", "pdf")}. PDFs are written with
+#'   \code{cairo_pdf()} where it works, otherwise with the Quartz PDF device
+#'   on macOS (\code{cairo_pdf()} needs XQuartz there) and with \code{pdf()}
+#'   elsewhere. Force one with
+#'   \code{options(easyLSEA.pdf_device = "cairo")} (or \code{"quartz"},
+#'   \code{"pdf"}).
 #' @param overwrite Logical(1). If \code{TRUE}, an existing output folder with
 #'   the same name is overwritten. Default: \code{FALSE}.
 #' @param plot_width Numeric(1) or \code{NULL}. Plot width in inches. If
@@ -355,20 +360,23 @@ export_lsea <- function(
             else 8                                    # full dist
           } else 6                                   # fallback default
 
+          before <- grDevices::dev.cur()
           if (dev == "pdf") {
-            # cairo_pdf keeps Greek letters and symbols that grDevices::pdf drops
-            if (capabilities("cairo")) grDevices::cairo_pdf(path, width = w, height = h)
-            else grDevices::pdf(path, width = w, height = h)
+            .open_pdf(path, width = w, height = h)
           } else {
             grDevices::png(path, width = w, height = h,
                            units = "in", res = plot_dpi)
           }
+          if (grDevices::dev.cur() == before)
+            stop("the graphics device could not be opened", call. = FALSE)
+          opened <- grDevices::dev.cur()
           print(plt)
-          grDevices::dev.off()
+          grDevices::dev.off(opened)
           created_files <- c(created_files, path)
           n_saved <- n_saved + 1L
         }, error = function(e) {
-          grDevices::dev.off()
+          if (exists("opened", inherits = FALSE) && opened %in% grDevices::dev.list())
+            grDevices::dev.off(opened)
           warning("Could not save plot '", plt_name, "': ",
                   conditionMessage(e), call. = FALSE)
         })
@@ -501,4 +509,51 @@ export_lsea <- function(
     do.call(rbind, lapply(names(lsea_slot$sets[[lv]]), function(g)
       data.frame(Level = lv, Group = g, Lipid = lsea_slot$sets[[lv]][[g]],
                  stringsAsFactors = FALSE)))))
+}
+
+
+# ---- PDF device -------------------------------------------------------------
+# cairo_pdf() draws every character, but on macOS it needs XQuartz, which most
+# Mac users do not have; there the built-in Quartz PDF device is used, and
+# grDevices::pdf() is the last resort. The choice can be forced with
+# options(easyLSEA.pdf_device = "cairo" | "quartz" | "pdf").
+.easyLSEA_cache <- new.env(parent = emptyenv())
+
+.is_macos <- function() identical(unname(Sys.info()[["sysname"]]), "Darwin")
+
+.device_works <- function(type) {
+  if (type == "quartz" && !.is_macos()) return(FALSE)
+  f <- tempfile(fileext = ".pdf")
+  on.exit(unlink(f), add = TRUE)
+  before <- grDevices::dev.cur()
+  ok <- tryCatch(suppressWarnings({
+    if (type == "cairo") grDevices::cairo_pdf(f, width = 2, height = 2)
+    else grDevices::quartz(type = "pdf", file = f, width = 2, height = 2)
+    if (grDevices::dev.cur() == before) FALSE else {
+      graphics::plot.new()
+      grDevices::dev.off()
+      file.exists(f) && file.size(f) > 0
+    }
+  }), error = function(e) FALSE)
+  isTRUE(ok)
+}
+
+.pdf_backend <- function() {
+  forced <- getOption("easyLSEA.pdf_device")
+  if (!is.null(forced))
+    return(match.arg(forced, c("cairo", "quartz", "pdf")))
+  if (is.null(.easyLSEA_cache$pdf_backend))
+    .easyLSEA_cache$pdf_backend <-
+      if (.device_works("cairo")) "cairo"
+      else if (.device_works("quartz")) "quartz"
+      else "pdf"
+  .easyLSEA_cache$pdf_backend
+}
+
+.open_pdf <- function(path, width, height) {
+  switch(.pdf_backend(),
+    cairo  = grDevices::cairo_pdf(path, width = width, height = height),
+    quartz = grDevices::quartz(type = "pdf", file = path, width = width, height = height),
+    pdf    = grDevices::pdf(path, width = width, height = height, useDingbats = FALSE))
+  invisible(path)
 }

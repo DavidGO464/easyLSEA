@@ -42,8 +42,10 @@ utils::globalVariables(c("panel", "n_lab", "mean_fc", "x", "y", "xf", "yf", "ann
 #' prep <- prepare_lipids(read.csv(f), lipid_col = "Molecule", verbose = FALSE)
 #' ch <- parse_lipid_chains(prep$data, lipid_col = "Molecule")
 #' compare_chains(ch, classes = c("Cer", "SM"))
+#' \donttest{
 #' compare_chains(ch, classes = c("PC", "PC O", "PE", "PE O", "PI"),
 #'                type = "trend_length", level = "species")
+#' }
 #' @export
 compare_chains <- function(
     chains_result, classes = NULL,

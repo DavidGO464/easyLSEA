@@ -768,7 +768,7 @@ parse_lipid_chains <- function(
       pval  <- cf["x", "Pr(>|t|)"]
       pstr  <- if (pval < 0.001) "p < 0.001"
       else paste0("p = ", round(pval, 3L))
-      paste0("\u03b2 = ", sprintf("%+.3f", beta), " per unit,  ", pstr,
+      paste0("slope = ", sprintf("%+.3f", beta), " per unit,  ", pstr,
              "  (weighted LM)")
     }
   }, error = function(e) NULL)

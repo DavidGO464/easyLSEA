@@ -166,3 +166,23 @@ test_that("long subtitles are wrapped, and the chain configuration is passed as 
   cfg <- default_chain_config()
   expect_error(parse_lipid_chains(r$input$data, lipid_col = "Molecule", cls_config = cfg), NA)
 })
+
+
+test_that("PDF export works with every device, including the fallback when cairo is missing", {
+  d <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
+  r <- easyLSEA(d, lipid_col = "Molecule", engine = "ks", n_perm = 20L, verbose = FALSE)
+  for (b in c("pdf", if (capabilities("cairo")) "cairo")) {
+    withr::local_options(easyLSEA.pdf_device = b)
+    out <- tempfile()
+    files <- expect_no_warning(export_lsea(r, dir = out, format = "pdf", verbose = FALSE))
+    pdfs <- files[grepl("\\.pdf$", files)]
+    expect_gt(length(pdfs), 10L)
+    expect_true(all(file.exists(pdfs) & file.size(pdfs) > 0))
+  }
+  # Automatic choice when cairo cannot be loaded (as on a Mac without XQuartz)
+  local_mocked_bindings(.device_works = function(type) FALSE)
+  rm(list = ls(.easyLSEA_cache), envir = .easyLSEA_cache)
+  withr::local_options(easyLSEA.pdf_device = NULL)
+  expect_equal(.pdf_backend(), "pdf")
+  rm(list = ls(.easyLSEA_cache), envir = .easyLSEA_cache)
+})

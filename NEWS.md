@@ -18,6 +18,9 @@ This release changes results. See "Why results differ from 0.2.1" below.
   `compare_chains()`.
 * Spanish text prints correctly when the manual is built in a non-UTF-8
   locale.
+* PDF export on macOS without XQuartz wrote no figures (`cairo_pdf()`
+  needs XQuartz there); the Quartz PDF device is now used, and `pdf()` as
+  a last resort. Chain-plot annotations no longer use the Greek beta.
 
 ## New
 

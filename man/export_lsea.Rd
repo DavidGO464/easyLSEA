@@ -34,7 +34,12 @@ comparison labels are available, otherwise
 
 \item{format}{Character vector. One or more of \code{"csv"},
 \code{"excel"}, \code{"pdf"}, \code{"png"}, \code{"html"}.
-Default: \code{c("csv", "excel", "pdf")}.}
+Default: \code{c("csv", "excel", "pdf")}. PDFs are written with
+\code{cairo_pdf()} where it works, otherwise with the Quartz PDF device
+on macOS (\code{cairo_pdf()} needs XQuartz there) and with \code{pdf()}
+elsewhere. Force one with
+\code{options(easyLSEA.pdf_device = "cairo")} (or \code{"quartz"},
+\code{"pdf"}).}
 
 \item{overwrite}{Logical(1). If \code{TRUE}, an existing output folder with
 the same name is overwritten. Default: \code{FALSE}.}
