@@ -209,7 +209,7 @@ The curve on trend plots is descriptive; the annotation reports the test.
 
 ```{r}
 res$lipid_table                       # one row per lipid
-lipid_table(res, detail = "full")     # adds numeric columns per chain
+lipid_table(res, detail = "full")     # also double-bond positions per chain
 ```
 
 Each lipid appears once, with its class, linkage, sum composition, every

@@ -20,6 +20,10 @@ test_that("one row per lipid, including sum-only names", {
 
 test_that("TG and DG: each fatty acid in its own column plus the sum", {
   r <- row(NM[1])
+  expect_equal(unlist(r[paste0("Chain_", 1:3, "_carbons")], use.names = FALSE), c(16L, 18L, 18L))
+  expect_equal(unlist(r[paste0("Chain_", 1:3, "_double_bonds")], use.names = FALSE), c(0L, 1L, 2L))
+  expect_equal(r$Total_double_bonds, sum(unlist(r[paste0("Chain_", 1:3, "_double_bonds")])))
+  expect_true(is.na(r$Chain_4_carbons))
   expect_equal(unlist(r[c("Chain_1", "Chain_2", "Chain_3")], use.names = FALSE), c("16:0", "18:1", "18:2"))
   expect_true(is.na(r$Chain_4)); expect_equal(r$Sum_composition, "52:3"); expect_equal(r$N_chains, 3L)
   expect_equal(r$Double_bond_positions, "18:1(9Z); 18:2(9Z,12Z)")
@@ -67,6 +71,8 @@ test_that("full detail adds numeric chain columns; result objects carry the tabl
   r <- f[f$Lipid == NM[1], ]
   expect_equal(c(r$Chain_3_carbons, r$Chain_3_double_bonds), c(18L, 2L))
   expect_equal(r$Chain_3_db_positions, "9Z,12Z"); expect_false("logFC" %in% names(f))
+  cp <- lipid_table(prepare_lipids(d, verbose = FALSE), detail = "compact")
+  expect_false(any(grepl("_carbons$|_double_bonds$", names(cp))))
   expect_equal(nrow(lipid_table(d)), length(NM))        # plain data.frame input
   ex <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
   res <- easyLSEA(ex, lipid_col = "Molecule", engine = "ks", n_perm = 20L, plots = FALSE, verbose = FALSE)

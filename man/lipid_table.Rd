@@ -8,7 +8,7 @@ lipid_table(
   x,
   chains = NULL,
   lipid_col = NULL,
-  detail = c("summary", "full"),
+  detail = c("standard", "compact", "full"),
   stats = TRUE
 )
 }
@@ -22,9 +22,10 @@ an annotated data.frame.}
 \item{lipid_col}{Lipid name column (detected for results and prepared
 objects).}
 
-\item{detail}{\code{"summary"}: chains as text (\code{"18:1"}).
-\code{"full"}: adds carbons, double bonds and double-bond positions of
-each chain as separate columns.}
+\item{detail}{\code{"standard"} (default): each chain as text
+(\code{"18:1"}) followed by its carbons and its double bonds as numeric
+columns. \code{"compact"}: chains as text only. \code{"full"}: also the
+double-bond positions of each chain in its own column.}
 
 \item{stats}{Include the statistics columns (log2FC, t, p-values,
 abundance) when present.}
@@ -43,7 +44,9 @@ Sum over all chains (including the sphingoid base). For plasmalogen
 (P-) notation the vinyl-ether bond is counted.}
 \item{\code{N_chains}}{Number of chains the name resolves (0 for a
 sum-only name).}
-\item{\code{Chain_1} ... \code{Chain_4}}{Each chain. \code{Chain_roles}
+\item{\code{Chain_1}, \code{Chain_1_carbons}, \code{Chain_1_double_bonds}, ... \code{Chain_4...}}{
+Each chain, with its own number of carbons and of double bonds, as
+the name states them. \code{Chain_roles}
 says what they are: sn-1 | sn-2 when positions are stated ("/"),
 "positions not specified" for "_", sphingoid base | N-acyl for
 sphingolipids.}

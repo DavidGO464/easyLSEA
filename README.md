@@ -122,7 +122,10 @@ supplementary tables:
 | PC O-16:0/20:4 | PC O | 36:4 | 16:0 | 20:4 | | sn-1 (ether) \| sn-2 | |
 | Cer d18:1/24:1 | Cer | 42:2 | d18:1 | 24:1 | | sphingoid base \| N-acyl | |
 
-It also reports linkage, sphingoid base, how much structure the name gives,
+Each chain also has its own numeric columns (`Chain_1_carbons`,
+`Chain_1_double_bonds`, ...), so "double bonds in the first, second and
+third fatty acid" can be filtered and plotted directly. The table also
+reports linkage, sphingoid base, how much structure the name gives,
 which chain was analysed and why a lipid was not chain-analysed. The
 one-row-per-chain table used for the statistics is `res$chains$parsed`.
 

@@ -58,9 +58,10 @@
 #'   \code{x} or computed when \code{NULL}.
 #' @param lipid_col Lipid name column (detected for results and prepared
 #'   objects).
-#' @param detail \code{"summary"}: chains as text (\code{"18:1"}).
-#'   \code{"full"}: adds carbons, double bonds and double-bond positions of
-#'   each chain as separate columns.
+#' @param detail \code{"standard"} (default): each chain as text
+#'   (\code{"18:1"}) followed by its carbons and its double bonds as numeric
+#'   columns. \code{"compact"}: chains as text only. \code{"full"}: also the
+#'   double-bond positions of each chain in its own column.
 #' @param stats Include the statistics columns (log2FC, t, p-values,
 #'   abundance) when present.
 #' @return A data.frame with one row per lipid:
@@ -76,7 +77,9 @@
 #'       (P-) notation the vinyl-ether bond is counted.}
 #'     \item{\code{N_chains}}{Number of chains the name resolves (0 for a
 #'       sum-only name).}
-#'     \item{\code{Chain_1} ... \code{Chain_4}}{Each chain. \code{Chain_roles}
+#'     \item{\code{Chain_1}, \code{Chain_1_carbons}, \code{Chain_1_double_bonds}, ... \code{Chain_4...}}{
+#'       Each chain, with its own number of carbons and of double bonds, as
+#'       the name states them. \code{Chain_roles}
 #'       says what they are: sn-1 | sn-2 when positions are stated ("/"),
 #'       "positions not specified" for "_", sphingoid base | N-acyl for
 #'       sphingolipids.}
@@ -97,7 +100,7 @@
 #' lipid_table(prep)
 #' @export
 lipid_table <- function(x, chains = NULL, lipid_col = NULL,
-                        detail = c("summary", "full"), stats = TRUE) {
+                        detail = c("standard", "compact", "full"), stats = TRUE) {
   detail <- match.arg(detail)
   if (inherits(x, "easyLSEA_result")) {
     chains <- chains %||% x$chains
@@ -166,11 +169,12 @@ lipid_table <- function(x, chains = NULL, lipid_col = NULL,
   out$N_chains <- n_ch
   for (j in 1:4) {
     out[[paste0("Chain_", j)]] <- chain_txt[, j]
-    if (detail == "full") {
+    if (detail != "compact") {
       out[[paste0("Chain_", j, "_carbons")]] <- c_c[, j]
       out[[paste0("Chain_", j, "_double_bonds")]] <- c_d[, j]
-      out[[paste0("Chain_", j, "_db_positions")]] <- c_p[, j]
     }
+    if (detail == "full")
+      out[[paste0("Chain_", j, "_db_positions")]] <- c_p[, j]
   }
   out$Chain_roles <- roles
   out$Double_bond_positions <- dbp
