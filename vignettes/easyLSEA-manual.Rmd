@@ -118,7 +118,7 @@ was measured. easyLSEA uses exactly that information and no more.
 | Name | What it states | What easyLSEA can do |
 |---|---|---|
 | `PC 36:4` | sum composition | class tests; species-level chain analysis |
-| `PC 16:0_20:4` | the two chains, sn-positions unknown | as above, plus sn-2 analysis with the second chain **assumed** to be sn-2 (flagged) |
+| `PC 16:0_20:4` | the two chains, sn-positions unknown | as above, plus sn-2 analysis with the second chain **assumed** to be sn-2 (flagged). With `_` the order in the name decides: `PC 20:4_16:0` is read as sn-2 = 16:0. Totals and the species level do not depend on the order |
 | `PC 16:0/20:4` | chains and sn-positions | as above, sn-2 stated |
 | `PC 16:0/20:4(5Z,8Z,11Z,14Z)` | also double-bond positions | as above; positions are kept in the lipid table |
 
@@ -301,11 +301,11 @@ Every column of `res$lsea$combined`:
 | `fgsea_pval`, `FDR_fgsea`, `log2err` | fgsea p-value, FDR and the precision of the p-value estimate |
 | `N_leadingEdge`, `LeadingEdge` | number and names of the lipids that drive the fgsea result |
 | `KS_D`, `KS_pval`, `FDR_KS` | KS statistic (0 to 1), p-value and FDR |
-| `Direction_KS` | direction of the set from its effect size (can differ from `Direction`, which comes from the primary engine) |
+| `Direction_KS` | descriptive direction of the set: the sign of the difference in mean log2FC, set minus the other lipids (`up in <case>`, `up in <reference>`, or `no difference in mean log2FC`). It agrees with the sign of `DirectionalScore` whenever that exists, and can differ from `Direction`, which comes from the primary engine. The two-sided KS p-value does not depend on it |
 | `KS_ties` | `TRUE` when tied values made the KS p-value approximate |
 | `Correlation`, `Direction_camera`, `camera_pval`, `FDR_camera` | sample mode only: inter-lipid correlation estimated for the set, and camera's direction, p-value and FDR |
-| `DirectionalScore` | Hedges' g of log2FC, set versus other lipids: a standardized effect size; about 0.2 small, 0.5 medium, 0.8 large |
-| `DS_perm_pval` | permutation p-value of that effect size |
+| `DirectionalScore` | Hedges' g of log2FC, set versus other lipids: a standardized effect size; about 0.2 small, 0.5 medium, 0.8 large. `NA` when it cannot be estimated (no spread of the fold changes in either group) |
+| `DS_perm_pval` | permutation p-value of that effect size (`NA` when the effect size is `NA`) |
 | `Median_log2FC_set`, `Median_log2FC_background`, `Delta_median_log2FC` | median fold change of the set, of the other lipids, and the difference |
 | `N_contributing_KS`, `ContributingLipids_KS` | set members on the enriched side of the largest KS gap |
 | `Concordance` | `Both`, `fgsea only`, `KS only` or `Neither` significant |
@@ -356,6 +356,7 @@ print(wide, digits = 2, row.names = FALSE)
 | `min_n` | 5 | minimum lipids per set |
 | `ks_stat` | `"rank_metric"` | values compared by KS; `"logFC"` for the 0.2.1 behaviour |
 | `n_perm` | 2000 | permutations for `DS_perm_pval` |
+| `trend_n_perm`, `trend_seed` | 2000, 42 | permutations and random seed of the chain trend tests; separate from `n_perm` and `seed` |
 | `fgsea_nperm` | 10000 | fgsea preliminary sampling |
 | `skip_identical_levels` | `TRUE` | do not re-test a level with identical sets |
 | `group_cols` | class and categories | any grouping columns of your own |
@@ -429,9 +430,10 @@ print(tr[order(tr$FDR), c("LipidClass", "level", "axis", "n_lipids",
 | `n_lipids`, `n_chain_obs` | lipids and chain observations used |
 | `x_min`, `x_max` | range of chain length or double bonds |
 | `spearman_rho` | rank correlation between chain value and log2FC; positive = longer or more unsaturated chains are relatively higher in the case group |
-| `perm_pval` | permutation p-value; fold changes are shuffled between lipids, keeping the chains of each lipid together, so a TG counts once |
+| `perm_pval` | permutation p-value; fold changes are shuffled between lipids, keeping the chains of each lipid together, so a TG counts once. It is a Monte Carlo estimate: reproducible for a given table, `trend_n_perm` and `trend_seed`, but it changes a little with the order of the rows (about ±0.01 near 0.05 with 2000 permutations); use more permutations when a result is close to the threshold |
 | `slope`, `slope_ci_low`, `slope_ci_high` | change in log2FC per carbon or per double bond; confidence interval when each lipid has one analysed chain |
 | `FDR` | BH across all trend tests |
+| `note` | empty, or a remark when a species-level row is the same Spearman test as the molecular-level one (same lipids and same ranks on another scale): it then shares that p-value and is counted once for the FDR |
 
 A trend does not say the class changed overall. It says the change
 differs along the chain. A class can be unchanged on average and still
@@ -443,7 +445,7 @@ show a strong trend.
 
 | Name | Plot |
 |---|---|
-| `tile_<class>` | chain length (y) by double bonds (x); colour = mean log2FC; text = lipids in the cell and, with `*`, significant lipids |
+| `tile_<class>` | chain length (y) by double bonds (x); colour = mean log2FC over the chain appearances in the cell (a lipid that carries the chain twice counts twice); text = number of lipids in the cell, each counted once, and, with `*`, significant lipids |
 | `trend_length_<class>` | log2FC against chain length |
 | `trend_unsat_<class>` | log2FC against double bonds |
 | `tile_species_<class>`, ... | the same at species level |
@@ -466,11 +468,11 @@ Options of `plot_chains()`:
 |---|---|
 | `level` | `"molecular"` or `"species"` |
 | `smooth_method`, `smooth_span`, `smooth_se` | loess or straight line, smoothness, confidence band |
-| `smooth_weighted` | weight the curve by abundance |
+| `smooth_weighted` | `TRUE`: each x position enters the curve fit with a weight equal to its number of lipids; `FALSE`: equal weights. Separate from the mean of each position, which is weighted by abundance (`2^AveExpr`) when that column is valid; the subtitle states both |
 | `show_points` | show individual chains |
 | `tile_label` | `"both"`, `"n"`, `"sig"`, `"none"` |
-| `tile_weight` | `"none"` or `"abundance"` for the cell mean |
-| `trend_test` | annotate Spearman rho, the slope, or nothing |
+| `tile_weight` | `"none"`: plain mean; `"abundance"`: mean weighted by `2^AveExpr` or a linear `weight` column. Invalid or missing weights give the plain mean, with a warning, and the plot says so |
+| `trend_test` | annotate Spearman rho, or also the slope (descriptive), or nothing. The p-value and FDR shown are always those of the Spearman permutation test |
 | `fdr_thresh`, `adj_pval_col`, `lfc_cutoff` | which lipids are marked significant |
 | `min_n_tile`, `min_n_trend` | minimum lipids for a plot |
 
@@ -496,9 +498,15 @@ names the chain shown and the number of lipids.
 These sets are defined by structure and tested **within their parent
 group**, with the same engines as the class tests.
 
+Each set is compared with **all the other eligible lipids of its parent
+group**, not with one chosen subgroup. Plasmalogens, for example, are
+compared with the diacyl, lyso and alkyl-ether glycerophospholipids
+together; `Size` and `Background_size` give the two counts. This is not a
+plasmalogen-versus-diacyl contrast.
+
 | Feature | Parent group | Sets |
 |---|---|---|
-| Linkage | glycerophospholipids | diacyl; alkyl ether (O-); plasmalogen (P-); ether not resolved |
+| Linkage | glycerophospholipids | diacyl; lyso (monoacyl); alkyl ether (O-); plasmalogen (P-); ether not resolved |
 | Sphingoid base | sphingolipids | d18:0, d18:1, d18:2, ... |
 | Unsaturation of the analysed chain | each class | saturated, monounsaturated, polyunsaturated |
 | Length of the analysed chain | each class | <C14, C14-C20, >=C21 |

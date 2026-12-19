@@ -62,6 +62,11 @@
 #'   (\code{"18:1"}) followed by its carbons and its double bonds as numeric
 #'   columns. \code{"compact"}: chains as text only. \code{"full"}: also the
 #'   double-bond positions of each chain in its own column.
+#' @param stat_cols Names of the statistics columns to append when
+#'   \code{stats = TRUE}; columns that are absent are skipped. For an
+#'   \code{easyLSEA} result or a prepared object the default is the columns
+#'   chosen there (\code{fc_col}, ...), so \code{lipid_table(result)} equals
+#'   \code{result$lipid_table}.
 #' @param stats Include the statistics columns (log2FC, t, p-values,
 #'   abundance) when present.
 #' @return A data.frame with one row per lipid:
@@ -100,8 +105,14 @@
 #' lipid_table(prep)
 #' @export
 lipid_table <- function(x, chains = NULL, lipid_col = NULL,
-                        detail = c("standard", "compact", "full"), stats = TRUE) {
+                        detail = c("standard", "compact", "full"), stats = TRUE,
+                        stat_cols = c("logFC", "AveExpr", "t", "P.Value", "adj.P.Val")) {
   detail <- match.arg(detail)
+  # A result or a prepared object records the statistics columns that were
+  # chosen; they are shown unless 'stat_cols' is given
+  rec <- .recorded_cols(x)
+  if (missing(stat_cols) && !is.null(rec))
+    stat_cols <- unlist(rec[c("fc", "aveexpr", "t", "pval", "adj_pval")], use.names = FALSE)
   if (inherits(x, "easyLSEA_result")) {
     chains <- chains %||% x$chains
     lipid_col <- lipid_col %||% x$meta$params$lipid_col
@@ -207,7 +218,7 @@ lipid_table <- function(x, chains = NULL, lipid_col = NULL,
     ifelse(grepl("^excluded_rank", status), "not analysed (below confidence rank)",
            "not analysed (no chain information)")))))
   if (stats) {
-    sc <- intersect(c("logFC", "AveExpr", "t", "P.Value", "adj.P.Val"), names(data))
+    sc <- intersect(unique(as.character(stat_cols)), names(data))
     out <- cbind(out, data[, sc, drop = FALSE])
   }
   rownames(out) <- NULL

@@ -59,11 +59,14 @@ curve. Default: \code{0.75}. A warning is issued when
 \code{smooth_span < 0.5} and fewer than 10 observations are available,
 as this combination risks overfitting.}
 
-\item{smooth_weighted}{Logical(1). If \code{TRUE} (default), the smoothing
-curve is weighted by the number of chain observations per x-axis position,
-giving more influence to well-represented chain lengths/unsaturations.
-Mathematically more appropriate than unweighted loess when observation
-counts are unequal across positions.}
+\item{smooth_weighted}{Logical(1). The curve is fitted to one mean per
+x position. If \code{TRUE} (default) each position enters the fit with
+a weight equal to its number of lipids; \code{FALSE} gives every
+position the same weight. This is separate from how the mean of a
+position is computed: that mean is weighted by linear abundance
+(\code{2^AveExpr}, or a linear \code{weight} column) when such a column
+exists and is valid, and is a plain mean otherwise. The subtitle states
+both choices.}
 
 \item{smooth_se}{Logical(1). Whether to display the 95\\% confidence
 interval ribbon around the smoothing curve. Default: \code{TRUE}.}
@@ -80,9 +83,11 @@ classes with many lipids).}
 
 \item{trend_test}{Statistic annotated on trend plots, taken from
 \code{\link{chain_trends}}: \code{"spearman"} (default) shows Spearman's
-rho, \code{"lm"} the linear slope; both with the lipid-level permutation
-p-value and its FDR. \code{"none"} shows no annotation. The smoothing
-curve is a descriptive display and is not what is tested.}
+rho with its lipid-level permutation p-value and FDR. \code{"lm"} adds
+the linear slope as a description; the p-value and FDR shown are still
+those of the Spearman permutation test, and are labelled as such.
+\code{"none"} shows no annotation. The smoothing curve is a descriptive
+display and is not what is tested.}
 
 \item{trend_x_step_length}{Integer(1) or \code{NULL}. Step size for
 x-axis tick marks in chain length trend plots. Default: \code{2L}
@@ -100,8 +105,13 @@ the sn-2, N-acyl, single or individual acyl chains. \code{"species"}:
 sum composition (total carbons and double bonds), which also covers
 lipids whose names do not resolve individual chains.}
 
-\item{tile_weight}{\code{"none"} (default): plain mean log2FC per cell.
-\code{"abundance"}: mean weighted by linear abundance (2^AveExpr).}
+\item{tile_weight}{\code{"none"} (default): plain mean log2FC of the
+chain appearances in the cell (a lipid that carries the chain twice
+counts twice; the cell label counts each lipid once).
+\code{"abundance"}: mean weighted by linear abundance, \code{2^AveExpr}
+or a linear \code{weight} column. If the weights are absent, missing,
+infinite, negative or sum to zero in a cell, the plain mean is shown
+with a warning and the plot says so.}
 
 \item{sig_col}{Optional 0/1 or logical column marking significant lipids.
 By default significance is computed from \code{adj_pval_col} and

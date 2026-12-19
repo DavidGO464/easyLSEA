@@ -45,7 +45,9 @@ easyLSEA(
   style = NULL,
   output = c("combined", "separate"),
   seed = 42L,
-  verbose = TRUE
+  verbose = TRUE,
+  trend_n_perm = 2000L,
+  trend_seed = 42L
 )
 }
 \arguments{
@@ -161,6 +163,12 @@ set when re-drawing a single plot.}
 \item{seed}{RNG seed (used through \code{withr::with_seed}).}
 
 \item{verbose}{Logical. Print a short QC summary.}
+
+\item{trend_n_perm, trend_seed}{Permutations and random seed of the
+chain-length and unsaturation trend tests
+(\code{\link{chain_trends}}). They are separate from \code{n_perm} and
+\code{seed}, which control the permutation p-value of the effect size
+and fgsea.}
 }
 \value{
 An \code{easyLSEA_result}: \code{meta} (resolved parameters,

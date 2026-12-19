@@ -49,6 +49,11 @@
 #' @param output \code{"combined"} (an \code{easyLSEA_result}) or
 #'   \code{"separate"} (list of \code{lsea} and \code{chains}).
 #' @param n_perm,fgsea_nperm See \code{\link{run_lsea}}.
+#' @param trend_n_perm,trend_seed Permutations and random seed of the
+#'   chain-length and unsaturation trend tests
+#'   (\code{\link{chain_trends}}). They are separate from \code{n_perm} and
+#'   \code{seed}, which control the permutation p-value of the effect size
+#'   and fgsea.
 #' @param min_n Minimum set size (default 5). Sets with 3-4 lipids give
 #'   unstable p-values.
 #'
@@ -109,8 +114,13 @@ easyLSEA <- function(
     style          = NULL,
     output         = c("combined", "separate"),
     seed           = 42L,
-    verbose        = TRUE
+    verbose        = TRUE,
+    trend_n_perm   = 2000L,
+    trend_seed     = 42L
 ) {
+  n_perm <- .check_whole(n_perm, "n_perm", min = 1)
+  trend_n_perm <- .check_whole(trend_n_perm, "trend_n_perm", min = 1)
+  trend_seed <- .check_whole(trend_seed, "trend_seed")
   engine <- match.arg(engine); rank_metric <- match.arg(rank_metric)
   ks_stat <- match.arg(ks_stat); p_adjust_scope <- match.arg(p_adjust_scope)
   annotator <- match.arg(annotator); ether <- match.arg(ether)
@@ -178,7 +188,12 @@ easyLSEA <- function(
     if (verbose) message("[3/4] Chain analysis...")
     chains_out <- tryCatch(
       suppressMessages(parse_lipid_chains(annotated, lipid_col = lipid_col,
-                                          class_col = "LipidClass", min_rank = min_rank)),
+                                          class_col = "LipidClass", min_rank = min_rank,
+                                          fc_col = prep$qc$columns$fc,
+                                          adj_pval_col = prep$qc$columns$adj_pval,
+                                          aveexpr_col = prep$qc$columns$aveexpr,
+                                          trend_n_perm = trend_n_perm,
+                                          trend_seed = trend_seed)),
       error = function(e) {
         warning("Chain analysis failed: ", conditionMessage(e), call. = FALSE); NULL
       })
@@ -214,10 +229,14 @@ easyLSEA <- function(
     }
     plot_list$lsea <- Filter(Negate(is.null), plot_list$lsea)
     if (!is.null(chains_out)) {
+      # Smoothing chatter is silenced; notices about the data (abundance
+      # weights that could not be used) are passed on to the user
       cp <- function(lv) tryCatch(
-        suppressWarnings(suppressMessages(plot_chains(
+        withCallingHandlers(suppressMessages(plot_chains(
           chains_out, case_lbl = case_lbl, ref_lbl = ref_lbl,
-          fdr_thresh = fdr_thresh, level = lv, style = style))),
+          fdr_thresh = fdr_thresh, level = lv, style = style)),
+          warning = function(w)
+            if (!inherits(w, "easyLSEA_notice")) invokeRestart("muffleWarning")),
         error = function(e) {
           warning("Chain plots (", lv, ") failed: ", conditionMessage(e), call. = FALSE); NULL
         })
@@ -225,7 +244,8 @@ easyLSEA <- function(
                             if (nrow(chains_out$species)) cp("species"))
     }
     if (!is.null(structure_out) && nrow(structure_out$combined))
-      plot_list$structure <- list(structure_sets = plot_structure_sets(structure_out, style = style))
+      plot_list$structure <- Filter(Negate(is.null), list(
+        structure_sets = plot_structure_sets(structure_out, style = style)))
   }
 
   # -- 5. Result ------------------------------------------------------------------------
@@ -260,8 +280,12 @@ easyLSEA <- function(
     input = list(data = annotated, group_cols = group_cols)
   ), class = "easyLSEA_result")
   result$lipid_table <- tryCatch(
-    lipid_table(annotated, chains = chains_out, lipid_col = lipid_col),
-    error = function(e) NULL)
+    lipid_table(annotated, chains = chains_out, lipid_col = lipid_col,
+                stat_cols = unlist(prep$qc$columns[c("fc", "aveexpr", "t", "pval", "adj_pval")],
+                                   use.names = FALSE)),
+    error = function(e) {
+      warning("Lipid table failed: ", conditionMessage(e), call. = FALSE); NULL
+    })
   if (verbose) message("Done. ", sum(lsea_out$combined$Significant), " significant set(s). ",
                        "See print(), summary(), methods_text() and export_lsea().")
   if (output == "separate") return(list(lsea = result$lsea, chains = result$chains))
@@ -359,6 +383,11 @@ print.easyLSEA_result <- function(x, ...) {
     if (!is.null(tr) && nrow(tr))
       cat(sprintf("  Chain trends   : %d of %d with FDR < %g\n",
                   sum(tr$FDR < m$fdr_thresh), nrow(tr), m$fdr_thresh))
+    pa <- x$chains$parsed
+    n_as <- if (!is.null(pa) && "sn_position" %in% names(pa))
+      length(unique(pa[[1L]][pa$sn_position %in% "assumed"])) else 0L
+    if (n_as > 0L)
+      cat(sprintf("  sn-2 assumed   : %d lipid(s) written with '_' (second chain taken as sn-2)\n", n_as))
   }
   if (!is.null(x$structure) && nrow(x$structure$combined)) {
     st <- x$structure$combined

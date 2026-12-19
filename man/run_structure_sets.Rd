@@ -14,8 +14,11 @@ run_structure_sets(
 )
 }
 \arguments{
-\item{data}{Analysed lipid table (\code{prepare_lipids(...)$data}) or an
-\code{easyLSEA_prepared} object.}
+\item{data}{The output of \code{\link{prepare_lipids}}, or its
+\code{$data}. With a prepared object the columns chosen in
+\code{prepare_lipids()} (lipid, fold change, p-value, t) are used
+unless they are given here; with a plain \code{data.frame} the
+defaults apply.}
 
 \item{chains}{Output of \code{\link{parse_lipid_chains}}; computed if
 \code{NULL}.}
@@ -29,7 +32,9 @@ parent group.}
 
 \item{...}{Passed to \code{\link{run_lsea}} (\code{engine},
 \code{primary_engine}, \code{rank_metric}, \code{fdr_thresh},
-\code{n_perm}, \code{seed}, labels, column names).}
+\code{n_perm}, \code{seed}, labels, \code{fc_col}, \code{pval_col},
+\code{t_col}). \code{group_cols}, \code{lipid_id_col} and
+\code{camera_sensitivity} are set by this function.}
 }
 \value{
 A list: \code{combined} (one row per set, with \code{Parent},
@@ -41,9 +46,10 @@ annotation) and \code{params}.
 Tests lipid sets defined by structure \emph{within} their parent group,
 with the same engines as \code{\link{run_lsea}}:
 \describe{
-\item{Linkage}{within glycerophospholipids: diacyl, alkyl ether (O-),
-plasmalogen (P-). Ether species whose O-/P- notation cannot be
-distinguished (one peak annotated as both) form their own group.}
+\item{Linkage}{within glycerophospholipids: diacyl, lyso (monoacyl),
+alkyl ether (O-), plasmalogen (P-). Ether species whose O-/P- notation
+cannot be distinguished (one peak annotated as both) form their own
+group.}
 \item{Sphingoid base}{within sphingolipids: d18:0, d18:1, d18:2, ...}
 \item{Chain unsaturation and chain length, within each lipid class}{on
 the structurally relevant chain: sn-2 for PC, PE and ether
@@ -53,9 +59,13 @@ on all chains (TG, DG, PI, ...) the most unsaturated and the longest
 chain. Example: "PC with a polyunsaturated sn-2 chain" versus the other
 PC with a resolved sn-2 chain.}
 }
-Each set is compared with the other lipids of its parent group, so a
-result means "within PC, species with a polyunsaturated sn-2 chain changed
-more than other PC", independent of the change of PC as a whole.
+Each set is compared with all the other eligible lipids of its parent
+group, so a result means "within PC, species with a polyunsaturated sn-2
+chain changed more than other PC", independent of the change of PC as a
+whole. For linkage this is one group against the rest: plasmalogens are
+compared with the diacyl, lyso and alkyl-ether glycerophospholipids
+together, not with the diacyl lipids alone (\code{Size} and
+\code{Background_size} give the two counts).
 P-values are adjusted (Benjamini-Hochberg) across all structure-defined
 sets together.
 }

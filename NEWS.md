@@ -1,3 +1,115 @@
+# easyLSEA 0.3.1
+
+Bug-fix release. On the two example data sets the numbers of 0.3.0 are
+reproduced with the default settings: the enrichment, QC, structure-set,
+lipid and chain tables are equal, and the trend table is equal in every
+column both versions have (it gains a `note` column and attributes).
+Results can differ in the situations listed under "Who should run their
+analysis again".
+
+## Fixed
+
+* **Chosen columns were not used in the chain analysis.** The chain tables
+  always read columns called `logFC`, `adj.P.Val` and `AveExpr`. With
+  another fold-change column the trend tests returned nothing, and when a
+  `logFC` column also existed they used it silently instead of `fc_col`.
+  `parse_lipid_chains()` gains `fc_col`, `adj_pval_col` and `aveexpr_col`;
+  `easyLSEA()` passes its own, and the lipid table shows the chosen
+  statistics columns (`lipid_table(stat_cols = )`). In
+  `compare_chains(fc_col = )` another column is plotted with trend tests
+  computed on that column, never with stored ones, and with the
+  permutations and seed of the analysis.
+* **The choice of columns was lost when an object was passed on.**
+  `run_lsea()` and `run_structure_sets()` called on the output of
+  `prepare_lipids()` went back to a column called `logFC` (also in 0.3.0),
+  which could reverse the direction of a set when the table held two
+  effect columns. They, `parse_lipid_chains()`, `structure_features()`,
+  `lipid_table()` and `plot_distribution()` now use the columns recorded
+  in the prepared object or the result unless a column is given; an
+  explicit argument, also `NULL`, always wins, and a plain data.frame
+  keeps the defaults. Inside the chain tables the chosen effect is
+  `logFC`; `chain_trends()`, `plot_chains()` and `compare_chains()` also
+  accept the names the columns had in the data (`fc_col`, `adj_pval_col`).
+  A chosen column that does not exist is an error everywhere.
+* **Two different trend tests could be taken for one.** A species-level
+  test was dropped when it had the same class, axis, number of lipids and
+  rounded rho as the molecular-level test, although the ranks, and so the
+  hypothesis, could differ. Identity is now decided from the observations.
+  See `?chain_trends`; the table gains a `note` column.
+* **Trend permutations could not be controlled.** `easyLSEA()` gains
+  `trend_n_perm` and `trend_seed` (defaults 2000 and 42, the values 0.3.0
+  always used), separate from `n_perm` and `seed`. They are stored in
+  `$meta$params`, in the Methods text and in the reproduction script, which
+  now also writes the trend table.
+* **Effect size and direction without spread.** When the fold changes had
+  no spread in the set and in the other lipids, Hedges' g was reported as 0
+  with a permutation p of 1 and the direction as "up in case" whatever the
+  data. `DirectionalScore` and `DS_perm_pval` are now `NA` there, and
+  `Direction_KS` is the sign of the difference in mean log2FC ("no
+  difference in mean log2FC" when it is exactly zero). Plots leave such
+  sets out and name them in a warning; `plot_structure_sets()` returns
+  `NULL` when no set can be drawn.
+* **The bar plot could contradict the table.** A set that is significant
+  with equal means (the distributions differ, the means do not) was drawn
+  as "up in" the reference group (also in 0.3.0). The bars now take the
+  direction of the result table and such a set has a label of its own.
+* Plots failed with ggplot2 3.5 when no set was significant ("Discrete
+  values supplied to continuous scale"; also in 0.3.0), and
+  `plot_distribution()` warned about an unknown `linewidth` there.
+* **Chain plots said things they did not do.**
+  `smooth_weighted = FALSE` did not remove the weights of the curve;
+  `tile_weight = "abundance"` was labelled as weighted when no weights
+  existed, and a linear `weight` column was labelled `2^weight`; with
+  `trend_test = "lm"` the Spearman permutation p-value was printed next to
+  the slope as if it belonged to it. Weights are now validated for each
+  class and each kind of plot (missing, infinite, negative or zero-sum
+  weights give the plain mean for that class only, with one warning that
+  names the classes and a matching label; `easyLSEA()` passes that warning
+  on), and labels state the mean of each position and the weight of the
+  curve fit separately.
+* `run_structure_sets(verbose = )` made every structure-defined test fail.
+  Arguments that the function sets itself (`group_cols`, `lipid_id_col`,
+  `camera_sensitivity`) are refused with a clear message.
+* Optional column names (`pval_col`, `t_col`, `aveexpr_col`,
+  `adj_pval_col`) that the user chose and that are absent, repeated or not
+  numeric are now errors; before, they were ignored.
+* A failure of the trend tests or of the lipid table is reported as a
+  warning instead of giving an empty result.
+
+## Documentation
+
+* Structure-defined sets compare each group with all the other eligible
+  lipids of its parent group (plasmalogens against diacyl, lyso and
+  alkyl-ether glycerophospholipids together), not with diacyl lipids alone.
+* With `_` the order of the chains in the name decides which one is read
+  as sn-2 (`PC 20:4_16:0` gives sn-2 = 16:0). `parse_lipid_chains()` now
+  gives a message with the number of such lipids, and `print()` shows it.
+* Tile colour is the mean over chain appearances; the cell label counts
+  each lipid once. Fold changes belong to the intact lipids that carry a
+  chain; they are not fatty-acid concentrations.
+* The permutation p-value of a trend is a Monte Carlo estimate. For a
+  given table and seed it is reproducible, but it depends on the order of
+  the lipids in the table; rho, the slope and which tests are reported do
+  not. `?chain_trends` says how to check a result near the threshold.
+
+## Who should run their analysis again
+
+* Anyone whose fold-change column is not called `logFC`, or whose table has
+  both `logFC` and another fold-change column: chain trends and chain plots.
+* Anyone whose adjusted p-value or abundance column has another name:
+  significance colouring and abundance-weighted means in chain plots.
+* Anyone who called `run_lsea()` or `run_structure_sets()` on the output
+  of `prepare_lipids()` with a fold-change column other than `logFC`:
+  directions and effect sizes (this was also wrong in 0.3.0).
+* Anyone who used `run_structure_sets()` directly with `verbose =`.
+* Data sets where a species-level trend had the same rho as the
+  molecular-level one by coincidence: the species row now appears, and
+  because the FDR family grows, FDR values of other trends can rise
+  slightly.
+* Data sets with no spread of the fold changes in a set and its background
+  (rare): direction and effect size.
+* Bar plots of a set that was significant with exactly equal means (rare).
+
 # easyLSEA 0.3.0
 
 This release changes results. See "Why results differ from 0.2.1" below.

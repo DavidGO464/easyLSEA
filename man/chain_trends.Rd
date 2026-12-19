@@ -16,18 +16,23 @@ chain_trends(
 \arguments{
 \item{chains_result}{Output of \code{\link{parse_lipid_chains}}.}
 
-\item{fc_col}{Log2 fold-change column.}
+\item{fc_col}{Log2 fold-change column of the chain tables. The tables
+hold the effect chosen in \code{parse_lipid_chains(fc_col = )} as
+\code{logFC}; the name it had in the original data is accepted as
+well. Any other column of the tables can be named.}
 
 \item{min_lipids}{Minimum number of lipids per class.}
 
-\item{n_perm}{Permutations.}
+\item{n_perm}{Number of permutations (a positive whole number).}
 
-\item{seed}{RNG seed.}
+\item{seed}{Random seed (a whole number). The state of the session's
+random number generator is restored afterwards.}
 
 \item{verbose}{Print a summary.}
 }
 \value{
-A data.frame, one row per class x level x axis.
+A data.frame, one row per class x level x axis, with attributes
+\code{n_perm}, \code{seed} and \code{fc_col}.
 }
 \description{
 For each lipid class, tests whether log2 fold change is associated with
@@ -45,9 +50,32 @@ each lipid contributes one chain.
 }
 P-values are adjusted (Benjamini-Hochberg) across all classes, both axes
 and both levels. Like the set tests, these treat lipids as independent
-and are exploratory.
+and are exploratory: the permutation keeps the chains of one lipid
+together, it does not model correlation between different lipids.
 }
 \details{
+A species-level test is reported next to the molecular-level one unless
+it is the same hypothesis. That is decided from the observations (the
+same lipids, once each, the same fold changes and the same ranks of the
+predictor), never from the result. If the predictors also differ only by
+a constant, the species row is dropped; if they share ranks on another
+scale, the row is kept with its own range and slope, takes the p-value
+of the molecular test and is counted once in the FDR family (column
+\code{note}).
+
+The permutation p-value is a Monte Carlo estimate. With the same table,
+\code{n_perm} and \code{seed} it is reproduced exactly, but it depends
+on the order of the lipids in the table, because the random permutations
+are applied to the lipids in that order; \code{spearman_rho}, the slope
+and which tests are reported do not depend on it. With the default 2000
+permutations a p-value near 0.05 has a Monte Carlo standard error of
+about 0.005. When a decision is close to the threshold, increase
+\code{n_perm} (or \code{trend_n_perm} in \code{\link{easyLSEA}}).
+
+The fold changes are those of the intact lipid molecules that carry a
+chain. A trend describes those molecules; it is not a concentration of
+the fatty acid and does not show a causal effect of the chain.
+
 Two levels are analysed. \code{"molecular"} is the structure-aware
 analysis: the sn-2 chain of PC/PE and ether glycerophospholipids, the
 N-acyl chain of sphingolipids, every acyl chain of TG/DG/PS/PG/PA/PI/CL

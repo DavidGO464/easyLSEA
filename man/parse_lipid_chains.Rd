@@ -11,7 +11,12 @@ parse_lipid_chains(
   shorthand_col = "Shorthand",
   rank_col = "Confidence_rank",
   min_rank = "E",
-  cls_config = default_chain_config()
+  cls_config = default_chain_config(),
+  fc_col = "logFC",
+  adj_pval_col = "adj.P.Val",
+  aveexpr_col = "AveExpr",
+  trend_n_perm = 2000L,
+  trend_seed = 42L
 )
 }
 \arguments{
@@ -42,6 +47,18 @@ and P. Default: \code{"E"} (include all except P and NA).}
 
 \item{cls_config}{Named list from \code{\link{default_chain_config}}.
 Override individual elements to change class routing.}
+
+\item{fc_col, adj_pval_col, aveexpr_col}{Columns of \code{data} with the
+log2 fold change, the adjusted p-value and the average log2 abundance.
+They are carried through the chain tables as \code{logFC},
+\code{adj.P.Val} and \code{AveExpr}, whatever they are called in
+\code{data}; a column given here takes precedence over one that
+happens to carry the standard name. A default name that is absent is
+ignored; any other name that is absent, repeated or not numeric is an
+error. \code{NULL} switches a column off.}
+
+\item{trend_n_perm, trend_seed}{Permutations and random seed for the chain
+trend tests (\code{\link{chain_trends}}).}
 }
 \value{
 A named list with two elements:

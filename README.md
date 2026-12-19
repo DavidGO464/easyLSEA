@@ -45,7 +45,10 @@ varies biologically in each lipid class.
 4. **Structure-defined sets** (`run_structure_sets()`). Linkage (diacyl,
    alkyl ether, plasmalogen), sphingoid base, and the unsaturation and
    length of the analysed chain, each tested within its parent group (for
-   example, PC with a polyunsaturated sn-2 chain versus other PC).
+   example, PC with a polyunsaturated sn-2 chain versus other PC). Each set
+   is compared with all the other eligible lipids of its parent group:
+   plasmalogens with the diacyl, lyso and alkyl-ether glycerophospholipids
+   together, not with the diacyl lipids alone.
 5. **Reporting**. `methods_text()` and `figure_legend()` in English and
    Spanish, `reproduce_script()`, and `export_lsea()` (CSV, Excel, PDF, PNG,
    HTML).
@@ -58,7 +61,7 @@ was measured. easyLSEA uses it as follows:
 | Name | Meaning | Analysis |
 |---|---|---|
 | `PC 16:0/20:4` | chains and sn-positions known | sn-2 = 20:4 |
-| `PC 16:0_20:4` | chains known, sn-positions not | second chain taken as sn-2, flagged `sn_position = "assumed"` in the tables and on the plots |
+| `PC 16:0_20:4` | chains known, sn-positions not | second chain taken as sn-2, flagged `sn_position = "assumed"` in the tables and on the plots, with a message and a count. The order in the name decides: `PC 20:4_16:0` is read as sn-2 = 16:0 |
 | `PC 36:4` | sum composition only | species-level analysis only |
 
 Many tools write "_" for chains ordered by convention, and some write "/"

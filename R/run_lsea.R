@@ -83,9 +83,22 @@ utils::globalVariables(c("Size", "FDR_primary", "Significant", "Concordance", "l
   n1 <- length(x); n2 <- length(y)
   if (n1 < 2L || n2 < 2L) return(NA_real_)
   sp <- sqrt(((n1 - 1) * stats::var(x) + (n2 - 1) * stats::var(y)) / (n1 + n2 - 2))
-  if (!is.finite(sp) || sp == 0) return(0)
+  # With no spread in either group the standardized effect is undefined
+  # (it is not zero): NA, and the direction is taken from the means
+  if (!is.finite(sp) || sp == 0) return(NA_real_)
   J <- 1 - 3 / (4 * (n1 + n2) - 9)
   J * (mean(x) - mean(y)) / sp
+}
+
+#' |g| of one permuted split. A split with no spread within the groups and
+#' different means is an unbounded effect (Inf), so it counts as at least as
+#' extreme as the observed one; it is never dropped or turned into zero.
+#' @noRd
+.abs_g_perm <- function(x, y) {
+  g <- .hedges_g(x, y)
+  if (!is.na(g)) return(abs(g))
+  if (length(x) < 2L || length(y) < 2L) return(NA_real_)
+  if (isTRUE(mean(x) != mean(y))) Inf else 0
 }
 
 #' Two-sample KS test of one set against all other ranked lipids
@@ -105,9 +118,18 @@ utils::globalVariables(c("Size", "FDR_primary", "Significant", "Concordance", "l
     pool <- c(fx, fy); n1 <- length(fx)
     perm <- vapply(seq_len(n_perm), function(i) {
       s <- sample.int(length(pool), n1)
-      abs(.hedges_g(pool[s], pool[-s]))
+      .abs_g_perm(pool[s], pool[-s])
     }, numeric(1L))
-    b <- sum(perm >= abs(g) - 1e-12)
+    # No permutation p-value for an effect size that could not be estimated
+    b <- if (is.na(g)) NA_real_ else sum(perm >= abs(g) - 1e-12)
+    # Descriptive direction of the set: sign of the difference in mean
+    # log2FC (the sign of g whenever g exists). The two-sided KS test and
+    # its p-value do not depend on it.
+    dm <- mean(fx) - mean(fy)
+    dir_ks <- if (is.na(dm)) NA_character_
+              else if (dm > 0) paste0("up in ", case_lbl)
+              else if (dm < 0) paste0("up in ", ref_lbl)
+              else "no difference in mean log2FC"
     # Contributing lipids: members on the enriched side of the max ECDF gap
     vals <- sort(unique(c(x, y)))
     gap  <- stats::ecdf(x)(vals) - stats::ecdf(y)(vals)
@@ -121,7 +143,7 @@ utils::globalVariables(c("Size", "FDR_primary", "Significant", "Concordance", "l
       Median_log2FC_set = stats::median(fx),
       Median_log2FC_background = stats::median(fy),
       Delta_median_log2FC = stats::median(fx) - stats::median(fy),
-      Direction_KS = ifelse(g >= 0, paste0("up in ", case_lbl), paste0("up in ", ref_lbl)),
+      Direction_KS = dir_ks,
       N_contributing_KS = length(contrib),
       ContributingLipids_KS = if (length(contrib)) paste(contrib, collapse = "; ") else "",
       KS_ties = ties,
@@ -203,11 +225,17 @@ utils::globalVariables(c("Size", "FDR_primary", "Significant", "Concordance", "l
 #' estimates that correlation per set and is the default primary engine.
 #' Results from a differential-analysis table alone are exploratory.
 #'
-#' @param data A \code{data.frame}, ideally \code{prepare_lipids(...)$data}.
-#'   An \code{easyLSEA_prepared} object is also accepted.
+#' @param data The output of \code{\link{prepare_lipids}}, or a
+#'   \code{data.frame}. With a prepared object the columns chosen in
+#'   \code{prepare_lipids()} (\code{fc_col}, \code{pval_col},
+#'   \code{t_col}) are used unless they are given here; an argument given
+#'   here, also \code{NULL}, takes precedence. With a plain
+#'   \code{data.frame} the defaults below apply.
 #' @param group_cols Grouping columns, one per level.
 #' @param fc_col,pval_col,t_col Log2 fold change, raw p-value and moderated t
-#'   columns (\code{pval_col}/\code{t_col} used when present).
+#'   columns. A default name of \code{pval_col} or \code{t_col} that is
+#'   absent is not used; another name that is absent or not numeric is an
+#'   error.
 #' @param lipid_id_col Unique feature ID column (auto-detected).
 #' @param case_lbl,ref_lbl Group labels used in directions.
 #' @param engine Which rank-based engines to run: \code{"both"} (KS and
@@ -229,7 +257,12 @@ utils::globalVariables(c("Size", "FDR_primary", "Significant", "Concordance", "l
 #' @param min_n,max_n Set-size limits. Sets with fewer than 10 lipids are
 #'   flagged in \code{Small_set}.
 #' @param n_perm Permutations for \code{DS_perm_pval}, the permutation
-#'   p-value of the effect size (not of the KS test).
+#'   p-value of the effect size (not of the KS test). The effect size
+#'   (\code{DirectionalScore}, Hedges' g) and its p-value are \code{NA}
+#'   when the fold changes have no spread in either group.
+#'   \code{Direction_KS} is descriptive: the sign of the difference in mean
+#'   log2FC between the set and the other lipids; the two-sided KS p-value
+#'   does not depend on it.
 #' @param fgsea_nperm Passed to \code{fgsea::fgsea(nPermSimple = )}, the
 #'   preliminary sampling step of multilevel fgsea.
 #' @param fgsea_eps fgsea \code{eps} (0 = exact small p-values).
@@ -299,7 +332,17 @@ run_lsea <- function(
     verbose        = TRUE,
     fgsea_rank     = NULL
 ) {
-  if (inherits(data, "easyLSEA_prepared")) data <- data$data
+  # A prepared object carries the columns chosen in prepare_lipids(). They
+  # are used unless the argument is given here; an explicit value, also
+  # NULL, always takes precedence. A plain data.frame keeps the defaults.
+  if (inherits(data, "easyLSEA_prepared")) {
+    rec <- data$qc$columns
+    if (missing(fc_col)) fc_col <- rec$fc
+    if (missing(pval_col)) pval_col <- rec$pval
+    if (missing(t_col)) t_col <- rec$t
+    if (missing(lipid_id_col) && ".lipid_id" %in% names(data$data)) lipid_id_col <- ".lipid_id"
+    data <- data$data
+  }
   engine         <- match.arg(engine)
   rank_metric    <- match.arg(rank_metric)
   ks_stat        <- match.arg(ks_stat)
@@ -312,10 +355,11 @@ run_lsea <- function(
   if (!is.numeric(fdr_thresh) || fdr_thresh <= 0 || fdr_thresh >= 1)
     stop("'fdr_thresh' must be between 0 and 1.", call. = FALSE)
 
-  has_p <- !is.null(pval_col) && pval_col %in% names(data)
-  has_t <- !is.null(t_col) && t_col %in% names(data)
-  if (!has_p) pval_col <- NULL
-  if (!has_t) t_col <- NULL
+  if (!is.numeric(data[[fc_col]]))
+    stop("fc_col ", sQuote(fc_col), " must be numeric.", call. = FALSE)
+  pval_col <- .opt_col(data, pval_col, "P.Value", "pval_col")
+  t_col <- .opt_col(data, t_col, "t", "t_col")
+  has_p <- !is.null(pval_col); has_t <- !is.null(t_col)
   rank_metric <- .resolve_rank_metric(rank_metric, fgsea_rank, has_t, has_p)
 
   run_ks    <- engine %in% c("both", "ks")
@@ -421,11 +465,12 @@ run_lsea <- function(
   cmb$P_primary      <- cmb[[pcol]]
   cmb$FDR_primary    <- cmb[[fcol]]
   cmb$Significant    <- !is.na(cmb$FDR_primary) & cmb$FDR_primary < fdr_thresh
-  up <- switch(primary_engine,
-               ks     = cmb$DirectionalScore >= 0,
-               fgsea  = cmb$NES >= 0,
-               camera = cmb$Direction_camera == "Up")
-  cmb$Direction <- ifelse(up, paste0("up in ", case_lbl), paste0("up in ", ref_lbl))
+  # The direction is the one of the primary engine; engines are not mixed
+  cmb$Direction <- switch(primary_engine,
+    ks     = cmb$Direction_KS,
+    fgsea  = ifelse(cmb$NES >= 0, paste0("up in ", case_lbl), paste0("up in ", ref_lbl)),
+    camera = ifelse(cmb$Direction_camera == "Up", paste0("up in ", case_lbl),
+                    paste0("up in ", ref_lbl)))
   if (run_ks && run_fgsea) {
     sk <- !is.na(cmb$FDR_KS) & cmb$FDR_KS < fdr_thresh
     sf <- !is.na(cmb$FDR_fgsea) & cmb$FDR_fgsea < fdr_thresh
@@ -449,7 +494,8 @@ run_lsea <- function(
     combined = cmb,
     ks = ks_df, fgsea = fg_df, camera = cam_df, camera_sensitivity = campr_df,
     ranks = rv, sets = sets_all, skipped_levels = skipped,
-    params = list(engine = engine, primary_engine = primary_engine,
+    params = list(fc_col = fc_col, pval_col = pval_col, t_col = t_col,
+                  engine = engine, primary_engine = primary_engine,
                   rank_metric = rank_metric, ks_stat = ks_stat,
                   fdr_thresh = fdr_thresh, p_adjust_scope = p_adjust_scope,
                   min_n = min_n, max_n = max_n, n_perm = n_perm,

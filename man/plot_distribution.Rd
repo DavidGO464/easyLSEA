@@ -28,7 +28,8 @@ plot_distribution(
 
 \item{group_col}{Level to plot (e.g. \code{"LipidClass"}).}
 
-\item{fc_col}{Log2 fold-change column.}
+\item{fc_col}{Log2 fold-change column. Default: the column the
+enrichment in \code{lsea_result} was run on, otherwise \code{"logFC"}.}
 
 \item{case_lbl, ref_lbl}{Group labels (default: from \code{lsea_result}).}
 
