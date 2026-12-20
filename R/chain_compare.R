@@ -39,10 +39,13 @@ utils::globalVariables(c("panel", "n_lab", "mean_fc", "x", "y", "xf", "yf", "ann
 #'   point or tile entry per chain.
 #' @examples
 #' f <- system.file("extdata", "lipidr_example1.csv", package = "easyLSEA")
-#' prep <- prepare_lipids(read.csv(f), lipid_col = "Molecule", verbose = FALSE)
+#' d <- subset(read.csv(f), Class %in% c("Cer", "SM"))
+#' prep <- prepare_lipids(d, lipid_col = "Molecule", verbose = FALSE)
 #' ch <- parse_lipid_chains(prep$data, lipid_col = "Molecule")
 #' compare_chains(ch, classes = c("Cer", "SM"))
 #' \donttest{
+#' prep <- prepare_lipids(read.csv(f), lipid_col = "Molecule", verbose = FALSE)
+#' ch <- parse_lipid_chains(prep$data, lipid_col = "Molecule")
 #' compare_chains(ch, classes = c("PC", "PC O", "PE", "PE O", "PI"),
 #'                type = "trend_length", level = "species")
 #' }

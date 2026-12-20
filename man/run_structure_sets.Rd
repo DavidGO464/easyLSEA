@@ -71,7 +71,8 @@ sets together.
 }
 \examples{
 f <- system.file("extdata", "lipidr_example1.csv", package = "easyLSEA")
-prep <- prepare_lipids(read.csv(f), lipid_col = "Molecule", verbose = FALSE)
+d <- subset(read.csv(f), Class \%in\% c("Cer", "SM"))
+prep <- prepare_lipids(d, lipid_col = "Molecule", verbose = FALSE)
 st <- run_structure_sets(prep, lipid_col = "Molecule", engine = "ks",
                          n_perm = 100L)
 head(st$combined[, c("Parent", "Feature", "Group", "Size", "FDR_primary")])
