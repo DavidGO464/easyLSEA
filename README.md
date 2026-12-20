@@ -24,8 +24,8 @@ N-acyl chain length and double-bond count. Both panels share a scale centred
 at zero (white). Red indicates higher abundance in the high-fat group and
 blue indicates lower abundance. Blank cells have no observations.*
 
-[English manual](https://cran.r-project.org/web/packages/easyLSEA/vignettes/easyLSEA-manual.html) ·
-[Manual en español](https://cran.r-project.org/web/packages/easyLSEA/vignettes/easyLSEA-manual-es.html) ·
+[English manual](https://CRAN.R-project.org/package=easyLSEA/vignettes/easyLSEA-manual.html) ·
+[Manual en español](https://CRAN.R-project.org/package=easyLSEA/vignettes/easyLSEA-manual-es.html) ·
 [Release notes](https://github.com/DavidGO464/easyLSEA/blob/master/NEWS.md) ·
 [Report an issue](https://github.com/DavidGO464/easyLSEA/issues)
 
