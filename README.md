@@ -13,6 +13,9 @@ analysis (LSEA). It tests for enrichment of lipid classes and LIPID MAPS
 categories. Within each class, it relates log2 fold changes to chain length
 and unsaturation. It also compares structural subsets within a parent group.
 
+[**Open the easyLSEA Shiny app**](https://9x7mz1-david-guardamino.shinyapps.io/easyLSEA/)
+to explore the example datasets in your browser without installing R.
+
 In the [mouse serum example](#mouse-serum-example), all 29 ceramides had
 positive log2 fold changes. **Ceramides with longer N-acyl chains tended
 to show smaller increases.**
