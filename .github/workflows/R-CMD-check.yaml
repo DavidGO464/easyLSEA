@@ -22,8 +22,8 @@ jobs:
           - {os: macos-latest,   r: 'release'}
           - {os: windows-latest, r: 'release'}
           - {os: ubuntu-latest,   r: 'devel', http-user-agent: 'release'}
-          - {os: ubuntu-latest,   r: 'release'}
-          - {os: ubuntu-latest,   r: 'oldrel-1'}
+          - {os: ubuntu-latest,   r: 'release', pin_bh: true}
+          - {os: ubuntu-latest,   r: 'oldrel-1', pin_bh: true}
 
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -41,7 +41,12 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::rcmdcheck
+          # BiocParallel 1.44.0 and 1.46.0 fail to compile with BH 1.93.
+          # Remove the pin when both jobs build without it (Bioconductor/BiocParallel#290).
+          cache-version: ${{ matrix.config.pin_bh && 'bh-1.90.0-1' || '1' }}
+          extra-packages: |
+            any::rcmdcheck
+            ${{ matrix.config.pin_bh && 'BH=url::https://cran.r-project.org/src/contrib/Archive/BH/BH_1.90.0-1.tar.gz' || '' }}
           needs: check
 
       - uses: r-lib/actions/check-r-package@v2
