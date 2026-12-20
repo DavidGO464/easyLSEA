@@ -67,6 +67,11 @@ analysis again".
   names the classes and a matching label; `easyLSEA()` passes that warning
   on), and labels state the mean of each position and the weight of the
   curve fit separately.
+* `plot_chains()` now honours `tile_label` in heatmap cells and subtitles.
+  Previously all four options displayed the default labels. In `"sig"`
+  mode a blank cell label means significance information is unavailable,
+  while zero means no lipid met the criterion. The colours and statistical
+  results are unchanged.
 * `run_structure_sets(verbose = )` made every structure-defined test fail.
   Arguments that the function sets itself (`group_cols`, `lipid_id_col`,
   `camera_sensitivity`) are refused with a clear message.

@@ -76,10 +76,13 @@ in trend plots, coloured by FDR significance. Default: \code{TRUE}.
 Set to \code{FALSE} to show only the smoothing curve (cleaner for
 classes with many lipids).}
 
-\item{tile_label}{Character(1). What to display inside each tile cell:
-\code{"both"} (default) shows total and significant lipid counts;
-\code{"n"} shows only the total; \code{"sig"} shows only significant;
-\code{"none"} shows no text.}
+\item{tile_label}{Character(1). Each lipid is counted once per cell.
+\code{"both"} (default) shows the total and, when positive, the
+significant count in parentheses with an asterisk. \code{"n"} shows
+only the total. \code{"sig"} counts lipids meeting the significance
+criterion, including zero when none qualify. Cells without any
+significance information are left unlabelled in this mode.
+\code{"none"} hides all cell labels. The fill is unchanged.}
 
 \item{trend_test}{Statistic annotated on trend plots, taken from
 \code{\link{chain_trends}}: \code{"spearman"} (default) shows Spearman's

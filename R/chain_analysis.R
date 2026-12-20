@@ -950,10 +950,13 @@ parse_lipid_chains <- function(
 #'   marked significant. Default 0.
 #' @param style A style from \code{\link{lsea_style}}: colours, font, labels,
 #'   legend.
-#' @param tile_label Character(1). What to display inside each tile cell:
-#'   \code{"both"} (default) shows total and significant lipid counts;
-#'   \code{"n"} shows only the total; \code{"sig"} shows only significant;
-#'   \code{"none"} shows no text.
+#' @param tile_label Character(1). Each lipid is counted once per cell.
+#'   \code{"both"} (default) shows the total and, when positive, the
+#'   significant count in parentheses with an asterisk. \code{"n"} shows
+#'   only the total. \code{"sig"} counts lipids meeting the significance
+#'   criterion, including zero when none qualify. Cells without any
+#'   significance information are left unlabelled in this mode.
+#'   \code{"none"} hides all cell labels. The fill is unchanged.
 #'
 #' @return Named list of \code{ggplot} objects with elements
 #'   \code{tile_<CLASS>}, \code{trend_length_<CLASS>},
@@ -1052,6 +1055,7 @@ plot_chains <- function(
   } else {
     df$.sig <- 0L; sig_criterion <- "no adjusted p-value column"; has_sig <- FALSE
   }
+  sig_source <- sig_col %||% adj_pval_col
   sig_col <- ".sig"
   # Abundance weights: 2^AveExpr (AveExpr is a log2 abundance, so negative
   # values are valid), or a 'weight' column that is already linear. They are
@@ -1124,7 +1128,8 @@ plot_chains <- function(
               else list(use = FALSE, w = rep(1, nrow(df_cls)), label = "equal weights")
     df_cls$.w <- tile_w$w
 
-    tile <- do.call(rbind, lapply(unique(cell_key), function(k) {
+    cells <- unique(cell_key)
+    tile <- do.call(rbind, lapply(cells, function(k) {
       sub <- df_cls[cell_key == k, ]
       # Colour: mean over chain appearances (a lipid with the chain twice
       # counts twice). Label: unique lipids in the cell.
@@ -1144,20 +1149,41 @@ plot_chains <- function(
     tile$cl_f <- factor(tile$cl_f, levels = sort(unique(tile$cl_f)))
     tile$cs_f <- factor(tile$cs_f, levels = sort(unique(tile$cs_f)))
 
+    # Keep the fill data intact. For significant counts, distinguish an
+    # observed zero from a cell with no significance information.
+    known <- if (has_sig) cell_key[!is.na(df_cls[[sig_source]])] else character()
+    text_layer <- NULL
+    label_note <- ""
+    if (tile_label == "both" && length(known)) {
+      text_layer <- ggplot2::geom_text(
+        ggplot2::aes(label = paste0(
+          n_lip_cell, ifelse(n_sig_cell > 0, paste0(" (", n_sig_cell, "*)"), "")
+        )), size = 3, color = "grey20"
+      )
+      label_note <- paste0("  |  n (n_sig*): lipids per cell (* ", sig_criterion, ")")
+    } else if (tile_label %in% c("n", "both")) {
+      text_layer <- ggplot2::geom_text(ggplot2::aes(label = n_lip_cell),
+                                       size = 3, color = "grey20")
+      label_note <- "  |  lipids per cell"
+    } else if (tile_label == "sig") {
+      keep <- cells %in% known
+      if (any(keep)) {
+        text_layer <- ggplot2::geom_text(
+          ggplot2::aes(label = n_sig_cell), data = tile[keep, , drop = FALSE],
+          size = 3, color = "grey20"
+        )
+        label_note <- paste0("  |  significant lipids per cell (", sig_criterion, ")",
+                             if (!all(keep)) ", blank if unavailable" else "")
+      } else label_note <- "  |  significance unavailable"
+    }
+
     p <- ggplot2::ggplot(tile, ggplot2::aes(cs_f, cl_f, fill = mean_logFC)) +
       ggplot2::geom_tile(color = "white", linewidth = 0.4) +
       ggplot2::scale_fill_gradient2(
         midpoint = 0, low = st$low, mid = "white", high = st$high,
         name = if (tile_w$use) "abundance-\nweighted\nmean log2FC" else "mean\nlog2FC"
       ) +
-      ggplot2::geom_text(
-        ggplot2::aes(label = paste0(
-          n_lip_cell,
-          ifelse(n_sig_cell > 0,
-                 paste0(" (", n_sig_cell, "*)"), "")
-        )),
-        size = 3, color = "grey20"
-      ) +
+      text_layer +
       ggplot2::labs(
         title    = paste0(cls, ": chain length by unsaturation"),
         subtitle = paste0(
@@ -1165,8 +1191,7 @@ plot_chains <- function(
           .method_lbl(ctype), "\n",
           "fill = mean log2FC over chain appearances",
           if (tile_weight == "abundance") paste0(", ", tile_w$label) else "",
-          "  |  n (n_sig*): lipids per cell",
-          if (has_sig) paste0(" (* ", sig_criterion, ")") else "",
+          label_note,
           sn_note(df_cls)
         ),
         x = .axis_lbl(ctype, "cs"),

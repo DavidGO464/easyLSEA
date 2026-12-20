@@ -291,6 +291,51 @@ test_that("E: tile colour is the mean over chain appearances, the label counts l
   expect_equal(gc$mean_fc, 0.5); expect_equal(gc$n, 3L)
 })
 
+test_that("E: tile_label changes the displayed counts, not the heatmap values", {
+  d <- tg3
+  d$adj.P.Val <- c(0.01, 0.50, 0.60)
+  ch <- suppressMessages(parse_lipid_chains(d, trend_n_perm = 20L))
+  tile <- function(...) suppressMessages(plot_chains(
+    ch, min_n_tile = 3L, min_n_trend = 10L, ...))$tile_TG
+  labels <- function(p) as.character(ggplot2::ggplot_build(p)$data[[2]]$label)
+  both <- tile()
+  n <- tile(tile_label = "n")
+  sig <- tile(tile_label = "sig")
+  none <- tile(tile_label = "none")
+
+  # One of three lipids is significant. Its two 16:0 chains count only once.
+  i <- with(both$data, cl_f == "16" & cs_f == "0")
+  expect_identical(labels(both)[i], "3 (1*)")
+  expect_identical(labels(n)[i], "3")
+  expect_identical(labels(sig)[i], "1")
+  expect_true("0" %in% labels(sig))
+  expect_length(ggplot2::ggplot_build(none)$data, 1L)
+  expect_match(both$labels$subtitle, "n_sig", fixed = TRUE)
+  expect_false(grepl("n_sig|adj.P.Val", n$labels$subtitle))
+  expect_match(sig$labels$subtitle, "significant lipids", fixed = TRUE)
+  expect_match(sig$labels$subtitle, "adj.P.Val", fixed = TRUE)
+  expect_false(grepl("per cell|adj.P.Val", none$labels$subtitle))
+  for (p in list(n, sig, none)) {
+    expect_identical(p$data, both$data)
+    expect_identical(ggplot2::ggplot_build(p)$data[[1]]$fill,
+                     ggplot2::ggplot_build(both)$data[[1]]$fill)
+  }
+})
+
+test_that("E: missing significance data are not displayed as zero", {
+  d <- tg3
+  d$adj.P.Val <- c(0.01, NA, 0.60)
+  ch <- suppressMessages(parse_lipid_chains(d, trend_n_perm = 20L))
+  tile <- function(...) suppressMessages(plot_chains(
+    ch, tile_label = "sig", min_n_tile = 3L, min_n_trend = 10L, ...))$tile_TG
+  p <- tile()
+  # Only the second lipid contains 22:6, and it has no adjusted p-value.
+  expect_length(ggplot2::ggplot_build(p)$data[[2]]$label, nrow(p$data) - 1L)
+  p <- tile(adj_pval_col = NULL)
+  expect_length(ggplot2::ggplot_build(p)$data, 1L)
+  expect_match(p$labels$subtitle, "unavailable", fixed = TRUE)
+})
+
 test_that("E: abundance weights are 2^AveExpr or a linear weight, and invalid ones are refused", {
   cell <- function(p) p$tile_TG$data[p$tile_TG$data$cl_f == "16" & p$tile_TG$data$cs_f == "0", ]
   ch <- suppressMessages(parse_lipid_chains(tg3))
