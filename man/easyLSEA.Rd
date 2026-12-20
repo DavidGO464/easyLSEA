@@ -45,7 +45,9 @@ easyLSEA(
   style = NULL,
   output = c("combined", "separate"),
   seed = 42L,
-  verbose = TRUE
+  verbose = TRUE,
+  trend_n_perm = 2000L,
+  trend_seed = 42L
 )
 }
 \arguments{
@@ -161,6 +163,12 @@ set when re-drawing a single plot.}
 \item{seed}{RNG seed (used through \code{withr::with_seed}).}
 
 \item{verbose}{Logical. Print a short QC summary.}
+
+\item{trend_n_perm, trend_seed}{Permutations and random seed of the
+chain-length and unsaturation trend tests
+(\code{\link{chain_trends}}). They are separate from \code{n_perm} and
+\code{seed}, which control the permutation p-value of the effect size
+and fgsea.}
 }
 \value{
 An \code{easyLSEA_result}: \code{meta} (resolved parameters,
@@ -191,7 +199,7 @@ correlation between lipids of each set, is the default primary engine.}
 }
 \examples{
 f <- system.file("extdata", "lipidr_example1.csv", package = "easyLSEA")
-d <- read.csv(f)
+d <- subset(read.csv(f), Class \%in\% c("LPC", "LPE", "PG"))
 res <- easyLSEA(d, lipid_col = "Molecule", case_lbl = "HighFat_water",
                 ref_lbl = "NormalDiet_water", engine = "ks", n_perm = 50L,
                 run_chains = FALSE, structure_sets = FALSE, plots = FALSE,

@@ -82,15 +82,22 @@ plot_lsea <- function(
   indep <- prim != "camera"
   cmp <- paste0(case_lbl, " vs ", ref_lbl)
   plots <- list()
+  # Sets whose effect cannot be drawn (for example Hedges' g without any
+  # spread of the fold changes) are left out and named in a warning
+  not_shown <- character()
+  on.exit(if (length(not_shown))
+    warning("Not shown, no estimable effect: ", paste(not_shown, collapse = ", "),
+            ". See the result table.", call. = FALSE), add = TRUE)
 
   bubble <- function(df, engine, lvl, sig, title) {
     ef <- .engine_effect(df, engine)
     df$effect <- ef$x; df$sig <- sig; df$fdr <- ef$fdr
+    not_shown <<- union(not_shown, as.character(df$Group[is.na(df$effect)]))
     df <- df[!is.na(df$effect), , drop = FALSE]
     if (!nrow(df)) return(NULL)
     df <- df[order(df$effect), ]
     df$Group <- factor(df$Group, levels = df$Group)
-    df$fill_val <- ifelse(df$sig, df$effect, NA)
+    df$fill_val <- as.numeric(ifelse(df$sig, df$effect, NA_real_))
     bits <- function(i) {
       b <- character()
       if ("FDR" %in% bubble_label) b <- c(b, paste0("FDR=", .fmt_p(df$fdr[i])))
@@ -172,16 +179,27 @@ plot_lsea <- function(
     }
     if ("barplot" %in% which) {
       ef <- .engine_effect(d, prim); d$effect <- ef$x
+      not_shown <- union(not_shown, as.character(d$Group[is.na(d$effect)]))
       d <- d[!is.na(d$effect), ]; d <- d[order(d$effect), ]
       d$Group <- factor(d$Group, levels = d$Group)
-      d$sig_lab <- ifelse(d$Significant, ifelse(d$effect > 0, paste0("up in ", case_lbl),
-                                                paste0("up in ", ref_lbl)), "not significant")
-      pal <- stats::setNames(c(st$high, st$low, "grey80"),
-                             c(paste0("up in ", case_lbl), paste0("up in ", ref_lbl), "not significant"))
+      # The fill follows the direction in the result table, so the figure
+      # and the table cannot disagree. A set can be significant without a
+      # direction (KS: the distributions differ, the means do not): it gets
+      # a colour of its own and is not shown as "up" in either group.
+      up_case <- paste0("up in ", case_lbl); up_ref <- paste0("up in ", ref_lbl)
+      no_dir <- "significant, no difference in mean log2FC"
+      dir_tab <- as.character(d$Direction)
+      d$sig_lab <- ifelse(!d$Significant, "not significant",
+                   ifelse(dir_tab %in% c(up_case, up_ref), dir_tab, no_dir))
+      pal <- stats::setNames(c(st$high, st$low, "grey45", "grey80"),
+                             c(up_case, up_ref, no_dir, "not significant"))
+      pal <- pal[names(pal) %in% c(up_case, up_ref, "not significant", unique(d$sig_lab))]
+      d$sig_lab <- factor(d$sig_lab, levels = names(pal))
       plots[[paste0("barplot_", k)]] <- ggplot2::ggplot(d, ggplot2::aes(effect, Group, fill = sig_lab)) +
         ggplot2::geom_col(colour = "grey30", linewidth = 0.2, width = 0.7) +
         ggplot2::geom_vline(xintercept = 0, colour = "grey30") +
-        ggplot2::scale_fill_manual(values = pal, name = paste0(prim, " FDR < ", fdr_thresh)) +
+        ggplot2::scale_fill_manual(values = pal, name = paste0(prim, " FDR < ", fdr_thresh),
+                                   drop = FALSE) +
         ggplot2::labs(title = paste0("Lipid set enrichment \u00b7 ", k), x = ef$lab, y = NULL,
                       subtitle = if (!publication) cmp) +
         .theme_pub(st)
@@ -227,7 +245,8 @@ plot_lsea <- function(
 #'   \code{result$input$data}).
 #' @param lsea_result Output of \code{\link{run_lsea}}.
 #' @param group_col Level to plot (e.g. \code{"LipidClass"}).
-#' @param fc_col Log2 fold-change column.
+#' @param fc_col Log2 fold-change column. Default: the column the
+#'   enrichment in \code{lsea_result} was run on, otherwise \code{"logFC"}.
 #' @param case_lbl,ref_lbl Group labels (default: from \code{lsea_result}).
 #' @param fdr_thresh FDR threshold (default: from \code{lsea_result}).
 #' @param min_n Minimum set size shown (default: \code{min_n} of the run).
@@ -249,6 +268,11 @@ plot_distribution <- function(
 ) {
   st <- .resolve_style(style, base_size)
   pr <- lsea_result$params
+  # The fold change is the one the enrichment was run on unless given here
+  if (missing(fc_col) && !is.null(pr$fc_col)) fc_col <- pr$fc_col
+  if (inherits(data, "easyLSEA_prepared")) data <- data$data
+  if (!fc_col %in% names(data))
+    stop("Column ", sQuote(fc_col), " (fc_col) not found in 'data'.", call. = FALSE)
   fdr_thresh <- fdr_thresh %||% pr$fdr_thresh %||% 0.05
   case_lbl <- case_lbl %||% pr$case_lbl %||% "Case"
   ref_lbl  <- ref_lbl %||% pr$ref_lbl %||% "Reference"
@@ -303,10 +327,15 @@ plot_distribution <- function(
     ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 90, vjust = 0.5, hjust = 1),
                    legend.position = "bottom")
   if (nrow(lab))
-    p <- p + ggplot2::geom_label(data = lab, ggplot2::aes(x = Group, y = y_lbl, label = label),
-                                 inherit.aes = FALSE, angle = label_angle, vjust = 0,
-                                 hjust = if (label_angle == 90) 0 else 0.5,
-                                 size = st$base_size / 4.2, family = st$font_family, linewidth = 0.15, fill = "white")
+    # The border width of a label is 'linewidth' from ggplot2 4.0.0 and
+    # 'label.size' before; the other name gives a warning in each version
+    p <- p + do.call(ggplot2::geom_label, c(list(
+      data = lab, mapping = ggplot2::aes(x = Group, y = y_lbl, label = label),
+      inherit.aes = FALSE, angle = label_angle, vjust = 0,
+      hjust = if (label_angle == 90) 0 else 0.5,
+      size = st$base_size / 4.2, family = st$font_family, fill = "white"),
+      if (utils::packageVersion("ggplot2") >= "4.0.0") list(linewidth = 0.15)
+      else list(label.size = 0.15)))
   attr(p, "n_sets") <- length(set_order)
   attr(p, "sig_only") <- sig_only
   .finish_plot(p, st)

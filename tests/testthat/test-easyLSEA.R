@@ -225,3 +225,33 @@ test_that("lysophospholipids are not labelled diacyl", {
   expect_equal(unname(lk["PC P-16:0/20:4"]), "plasmalogen (P-)")
   expect_equal(unname(lk["PC O-16:0/18:1"]), "alkyl ether (O-)")
 })
+
+
+test_that("chain trends follow fc_col, not a column that happens to be called logFC", {
+  d <- read.csv(system.file("extdata", "lipidr_example1.csv", package = "easyLSEA"))
+  run <- function(x, fc) easyLSEA(x, lipid_col = "Molecule", fc_col = fc, engine = "ks",
+                                  n_perm = 20L, trend_n_perm = 200L, plots = FALSE,
+                                  verbose = FALSE)
+  key <- function(r) { t <- r$chains$trends; t[order(t$LipidClass, t$level, t$axis), ] }
+  a <- key(run(d, "logFC"))
+  d2 <- d; names(d2)[names(d2) == "logFC"] <- "log2FC"
+  b <- key(run(d2, "log2FC"))
+  expect_gt(nrow(a), 0L)
+  expect_equal(b$spearman_rho, a$spearman_rho)       # renamed column: same trends
+  d3 <- d; d3$log2FC <- -d3$logFC                       # both columns, opposite signs
+  c3 <- key(run(d3, "log2FC"))
+  expect_equal(c3$spearman_rho, -a$spearman_rho)
+})
+
+test_that("direction is correct when every fold change is identical within each group", {
+  x <- data.frame(LipidName = c(paste0("PC 3", 0:5, ":1"), paste0("PE 3", 0:5, ":1")),
+                  logFC = rep(c(-1, 1), each = 6),
+                  P.Value = c(seq(0.001, 0.006, length.out = 6), seq(0.002, 0.007, length.out = 6)))
+  p <- prepare_lipids(x, verbose = FALSE)
+  r <- run_lsea(p$data, engine = "ks", primary_engine = "ks", rank_metric = "logFC",
+                n_perm = 50L, case_lbl = "Case", ref_lbl = "Reference", verbose = FALSE)
+  cl <- r$combined[r$combined$Level == "LipidClass", ]
+  expect_equal(cl$Direction[cl$Group == "PC"], "up in Reference")
+  expect_equal(cl$Direction[cl$Group == "PE"], "up in Case")
+  expect_equal(cl$Direction_KS[cl$Group == "PC"], "up in Reference")
+})

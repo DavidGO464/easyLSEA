@@ -33,13 +33,19 @@ run_lsea(
 )
 }
 \arguments{
-\item{data}{A \code{data.frame}, ideally \code{prepare_lipids(...)$data}.
-An \code{easyLSEA_prepared} object is also accepted.}
+\item{data}{The output of \code{\link{prepare_lipids}}, or a
+\code{data.frame}. With a prepared object the columns chosen in
+\code{prepare_lipids()} (\code{fc_col}, \code{pval_col},
+\code{t_col}) are used unless they are given here; an argument given
+here, also \code{NULL}, takes precedence. With a plain
+\code{data.frame} the defaults below apply.}
 
 \item{group_cols}{Grouping columns, one per level.}
 
 \item{fc_col, pval_col, t_col}{Log2 fold change, raw p-value and moderated t
-columns (\code{pval_col}/\code{t_col} used when present).}
+columns. A default name of \code{pval_col} or \code{t_col} that is
+absent is not used; another name that is absent or not numeric is an
+error.}
 
 \item{lipid_id_col}{Unique feature ID column (auto-detected).}
 
@@ -71,7 +77,12 @@ each level and engine; \code{"global"}: across all levels of an engine.}
 flagged in \code{Small_set}.}
 
 \item{n_perm}{Permutations for \code{DS_perm_pval}, the permutation
-p-value of the effect size (not of the KS test).}
+p-value of the effect size (not of the KS test). The effect size
+(\code{DirectionalScore}, Hedges' g) and its p-value are \code{NA}
+when the fold changes have no spread in either group.
+\code{Direction_KS} is descriptive: the sign of the difference in mean
+log2FC between the set and the other lipids; the two-sided KS p-value
+does not depend on it.}
 
 \item{fgsea_nperm}{Passed to \code{fgsea::fgsea(nPermSimple = )}, the
 preliminary sampling step of multilevel fgsea.}

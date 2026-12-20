@@ -19,7 +19,30 @@
 #' }
 #' P-values are adjusted (Benjamini-Hochberg) across all classes, both axes
 #' and both levels. Like the set tests, these treat lipids as independent
-#' and are exploratory.
+#' and are exploratory: the permutation keeps the chains of one lipid
+#' together, it does not model correlation between different lipids.
+#'
+#' A species-level test is reported next to the molecular-level one unless
+#' it is the same hypothesis. That is decided from the observations (the
+#' same lipids, once each, the same fold changes and the same ranks of the
+#' predictor), never from the result. If the predictors also differ only by
+#' a constant, the species row is dropped; if they share ranks on another
+#' scale, the row is kept with its own range and slope, takes the p-value
+#' of the molecular test and is counted once in the FDR family (column
+#' \code{note}).
+#'
+#' The permutation p-value is a Monte Carlo estimate. With the same table,
+#' \code{n_perm} and \code{seed} it is reproduced exactly, but it depends
+#' on the order of the lipids in the table, because the random permutations
+#' are applied to the lipids in that order; \code{spearman_rho}, the slope
+#' and which tests are reported do not depend on it. With the default 2000
+#' permutations a p-value near 0.05 has a Monte Carlo standard error of
+#' about 0.005. When a decision is close to the threshold, increase
+#' \code{n_perm} (or \code{trend_n_perm} in \code{\link{easyLSEA}}).
+#'
+#' The fold changes are those of the intact lipid molecules that carry a
+#' chain. A trend describes those molecules; it is not a concentration of
+#' the fatty acid and does not show a causal effect of the chain.
 #'
 #' Two levels are analysed. \code{"molecular"} is the structure-aware
 #' analysis: the sn-2 chain of PC/PE and ether glycerophospholipids, the
@@ -30,15 +53,44 @@
 #' individual chains.
 #'
 #' @param chains_result Output of \code{\link{parse_lipid_chains}}.
-#' @param fc_col Log2 fold-change column.
+#' @param fc_col Log2 fold-change column of the chain tables. The tables
+#'   hold the effect chosen in \code{parse_lipid_chains(fc_col = )} as
+#'   \code{logFC}; the name it had in the original data is accepted as
+#'   well. Any other column of the tables can be named.
 #' @param min_lipids Minimum number of lipids per class.
-#' @param n_perm Permutations.
-#' @param seed RNG seed.
+#' @param n_perm Number of permutations (a positive whole number).
+#' @param seed Random seed (a whole number). The state of the session's
+#'   random number generator is restored afterwards.
 #' @param verbose Print a summary.
-#' @return A data.frame, one row per class x level x axis.
+#' @return A data.frame, one row per class x level x axis, with attributes
+#'   \code{n_perm}, \code{seed} and \code{fc_col}.
 #' @export
 chain_trends <- function(chains_result, fc_col = "logFC", min_lipids = 5L,
                          n_perm = 2000L, seed = 42L, verbose = TRUE) {
+  n_perm <- .check_whole(n_perm, "n_perm", min = 1)
+  if (!is.null(seed)) seed <- .check_whole(seed, "seed")
+  if (!is.character(fc_col) || length(fc_col) != 1L || is.na(fc_col))
+    stop("'fc_col' must be a single column name.", call. = FALSE)
+  tabs <- list(molecular = chains_result$parsed, species = chains_result$species)
+  # Inside the chain tables the effect chosen in parse_lipid_chains() is
+  # called "logFC"; the name it had in the original data is accepted too
+  orig_fc <- attr(chains_result, "columns")$fc
+  if (!is.null(orig_fc) && identical(fc_col, orig_fc) && !identical(fc_col, "logFC") &&
+      !any(vapply(tabs, function(d) fc_col %in% names(d), logical(1L))))
+    fc_col <- "logFC"
+  has_fc <- vapply(tabs, function(d) !is.null(d) && fc_col %in% names(d), logical(1L))
+  if (!any(has_fc)) {
+    # A table of names alone has no effect to test; any other missing column
+    # is a mistake and is reported
+    if (!identical(fc_col, "logFC"))
+      stop("Column '", fc_col, "' not found in the chain tables.", call. = FALSE)
+    return(data.frame())
+  }
+  for (lv in names(tabs)[has_fc])
+    if (!is.numeric(tabs[[lv]][[fc_col]]))
+      stop("Column '", fc_col, "' must be numeric.", call. = FALSE)
+
+  obs <- list()   # eligible observations of each test, aligned by lipid id
   one_level <- function(df, level) {
     if (is.null(df) || !nrow(df) || !fc_col %in% names(df)) return(NULL)
     id <- if (".lipid_id" %in% names(df)) df$.lipid_id else df[[1L]]
@@ -63,6 +115,9 @@ chain_trends <- function(chains_result, fc_col = "logFC", min_lipids = 5L,
         one_chain <- length(lip) == n_lip
         ci <- if (one_chain && fit$df.residual > 0)
           suppressWarnings(stats::confint(fit)["x", ]) else c(NA_real_, NA_real_)
+        o <- order(as.character(lip), x, y)
+        obs[[paste(level, cls, axis, sep = "\r")]] <<-
+          list(id = as.character(lip)[o], x = x[o], y = y[o])
         out[[length(out) + 1L]] <- data.frame(
           LipidClass = cls, level = level,
           chain_type = df$chain_type[i][1L], axis = axis,
@@ -80,12 +135,43 @@ chain_trends <- function(chains_result, fc_col = "logFC", min_lipids = 5L,
     one_level(chains_result$parsed, "molecular"),
     one_level(chains_result$species, "species")))
   if (is.null(res)) return(data.frame())
-  # A species-level test identical to the molecular one (single-chain classes)
-  # is the same test; keep it once.
-  k <- paste(res$LipidClass, res$axis, res$n_lipids, signif(res$spearman_rho, 10))
-  res <- res[!(res$level == "species" & k %in% k[res$level == "molecular"]), , drop = FALSE]
-  res$FDR <- stats::p.adjust(res$perm_pval, method = "BH")
+
+  # Is a species-level test the same hypothesis as the molecular-level one?
+  # This is decided from the observations, never from the result: the same
+  # lipids, once each, with the same fold changes and the same ranks of the
+  # predictor. Equal rho alone does not make two tests the same.
+  #  * same ranks and predictors that differ by a constant (single-chain
+  #    classes; sn-1 fixed): the row would repeat the molecular one and is
+  #    dropped;
+  #  * same ranks but another scale: the row is kept for its own range and
+  #    slope, takes the p-value of the molecular test (it is the same
+  #    Spearman test) and is not counted again in the FDR family.
+  res$note <- ""
+  drop <- rep(FALSE, nrow(res)); twin <- rep(NA_integer_, nrow(res))
+  for (r in which(res$level == "species")) {
+    m <- which(res$level == "molecular" & res$LipidClass == res$LipidClass[r] &
+                 res$axis == res$axis[r])
+    if (length(m) != 1L) next
+    a <- obs[[paste("molecular", res$LipidClass[r], res$axis[r], sep = "\r")]]
+    b <- obs[[paste("species", res$LipidClass[r], res$axis[r], sep = "\r")]]
+    if (!identical(a$id, b$id) || anyDuplicated(a$id) ||
+        !isTRUE(all.equal(a$y, b$y)) ||
+        !isTRUE(all.equal(rank(a$x), rank(b$x)))) next
+    d <- b$x - a$x
+    if (max(d) - min(d) < 1e-9) drop[r] <- TRUE else twin[r] <- m
+  }
+  for (r in which(!is.na(twin))) {
+    res$perm_pval[r] <- res$perm_pval[twin[r]]
+    res$note[r] <- "same Spearman test as the molecular level (same ranks); counted once for FDR"
+  }
+  family <- !drop & is.na(twin)
+  res$FDR <- NA_real_
+  res$FDR[family] <- stats::p.adjust(res$perm_pval[family], method = "BH")
+  res$FDR[!is.na(twin)] <- res$FDR[twin[!is.na(twin)]]
+  res <- res[!drop, c(setdiff(names(res), "note"), "note"), drop = FALSE]
   attr(res, "n_perm") <- n_perm
+  attr(res, "seed") <- seed %||% 1L
+  attr(res, "fc_col") <- fc_col
   rownames(res) <- NULL
   if (verbose) message(nrow(res), " chain trend test(s); ",
                        sum(res$FDR < 0.05), " with FDR < 0.05.")
@@ -128,7 +214,12 @@ chain_trends <- function(chains_result, fc_col = "logFC", min_lipids = 5L,
 #'   \code{str_chain_length}, \code{str_chain_basis}.
 #' @export
 structure_features <- function(data, chains, lipid_col = "LipidName") {
-  if (inherits(data, "easyLSEA_prepared")) data <- data$data
+  if (inherits(data, "easyLSEA_prepared")) {
+    if (missing(lipid_col)) lipid_col <- data$qc$columns$lipid
+    data <- data$data
+  }
+  if (!lipid_col %in% names(data))
+    stop("Column ", sQuote(lipid_col), " (lipid_col) not found in 'data'.", call. = FALSE)
   nm <- as.character(data[[lipid_col]])
   cls <- data$LipidClass
   gpl <- !is.na(data$LipidCategory_LMAPS) & data$LipidCategory_LMAPS == "Glycerophospholipids"
@@ -170,9 +261,10 @@ structure_features <- function(data, chains, lipid_col = "LipidName") {
 #' Tests lipid sets defined by structure \emph{within} their parent group,
 #' with the same engines as \code{\link{run_lsea}}:
 #' \describe{
-#'   \item{Linkage}{within glycerophospholipids: diacyl, alkyl ether (O-),
-#'     plasmalogen (P-). Ether species whose O-/P- notation cannot be
-#'     distinguished (one peak annotated as both) form their own group.}
+#'   \item{Linkage}{within glycerophospholipids: diacyl, lyso (monoacyl),
+#'     alkyl ether (O-), plasmalogen (P-). Ether species whose O-/P- notation
+#'     cannot be distinguished (one peak annotated as both) form their own
+#'     group.}
 #'   \item{Sphingoid base}{within sphingolipids: d18:0, d18:1, d18:2, ...}
 #'   \item{Chain unsaturation and chain length, within each lipid class}{on
 #'     the structurally relevant chain: sn-2 for PC, PE and ether
@@ -182,14 +274,21 @@ structure_features <- function(data, chains, lipid_col = "LipidName") {
 #'     chain. Example: "PC with a polyunsaturated sn-2 chain" versus the other
 #'     PC with a resolved sn-2 chain.}
 #' }
-#' Each set is compared with the other lipids of its parent group, so a
-#' result means "within PC, species with a polyunsaturated sn-2 chain changed
-#' more than other PC", independent of the change of PC as a whole.
+#' Each set is compared with all the other eligible lipids of its parent
+#' group, so a result means "within PC, species with a polyunsaturated sn-2
+#' chain changed more than other PC", independent of the change of PC as a
+#' whole. For linkage this is one group against the rest: plasmalogens are
+#' compared with the diacyl, lyso and alkyl-ether glycerophospholipids
+#' together, not with the diacyl lipids alone (\code{Size} and
+#' \code{Background_size} give the two counts).
 #' P-values are adjusted (Benjamini-Hochberg) across all structure-defined
 #' sets together.
 #'
-#' @param data Analysed lipid table (\code{prepare_lipids(...)$data}) or an
-#'   \code{easyLSEA_prepared} object.
+#' @param data The output of \code{\link{prepare_lipids}}, or its
+#'   \code{$data}. With a prepared object the columns chosen in
+#'   \code{prepare_lipids()} (lipid, fold change, p-value, t) are used
+#'   unless they are given here; with a plain \code{data.frame} the
+#'   defaults apply.
 #' @param chains Output of \code{\link{parse_lipid_chains}}; computed if
 #'   \code{NULL}.
 #' @param lipid_col Lipid name column.
@@ -198,23 +297,47 @@ structure_features <- function(data, chains, lipid_col = "LipidName") {
 #' @param camera Optional camera inputs, as in \code{\link{run_lsea}}.
 #' @param ... Passed to \code{\link{run_lsea}} (\code{engine},
 #'   \code{primary_engine}, \code{rank_metric}, \code{fdr_thresh},
-#'   \code{n_perm}, \code{seed}, labels, column names).
+#'   \code{n_perm}, \code{seed}, labels, \code{fc_col}, \code{pval_col},
+#'   \code{t_col}). \code{group_cols}, \code{lipid_id_col} and
+#'   \code{camera_sensitivity} are set by this function.
 #' @return A list: \code{combined} (one row per set, with \code{Parent},
 #'   \code{Feature}, \code{Group}, \code{Background_size} and the
 #'   \code{run_lsea} columns), \code{features} (per-lipid structural
 #'   annotation) and \code{params}.
 #' @examples
 #' f <- system.file("extdata", "lipidr_example1.csv", package = "easyLSEA")
-#' prep <- prepare_lipids(read.csv(f), lipid_col = "Molecule", verbose = FALSE)
+#' d <- subset(read.csv(f), Class %in% c("Cer", "SM"))
+#' prep <- prepare_lipids(d, lipid_col = "Molecule", verbose = FALSE)
 #' st <- run_structure_sets(prep, lipid_col = "Molecule", engine = "ks",
 #'                          n_perm = 100L)
 #' head(st$combined[, c("Parent", "Feature", "Group", "Size", "FDR_primary")])
 #' @export
 run_structure_sets <- function(data, chains = NULL, lipid_col = "LipidName",
                                min_n = 5L, camera = NULL, ...) {
-  if (inherits(data, "easyLSEA_prepared")) data <- data$data
+  dots <- list(...)
+  # run_lsea() is always called quietly here, with the set column, the IDs
+  # and the sizes fixed by this function
+  dots$verbose <- NULL
+  fixed <- intersect(names(dots), c("data", "group_cols", "lipid_id_col", "camera_sensitivity"))
+  if (length(fixed))
+    stop("Argument(s) set by run_structure_sets() itself: ", paste(fixed, collapse = ", "),
+         ".", call. = FALSE)
+  # A prepared object carries the columns chosen in prepare_lipids(). They
+  # are passed on unless given here; an explicit value takes precedence.
+  rec <- NULL
+  if (inherits(data, "easyLSEA_prepared")) {
+    rec <- data$qc$columns
+    if (missing(lipid_col)) lipid_col <- rec$lipid
+    inherit <- c(fc_col = "fc", pval_col = "pval", t_col = "t")
+    for (a in names(inherit))
+      if (!a %in% names(dots)) dots[a] <- list(rec[[inherit[[a]]]])
+    data <- data$data
+  }
   if (is.null(chains))
-    chains <- suppressMessages(parse_lipid_chains(data, lipid_col = lipid_col))
+    chains <- suppressMessages(parse_lipid_chains(
+      data, lipid_col = lipid_col, fc_col = dots$fc_col %||% "logFC",
+      adj_pval_col = if (is.null(rec)) "adj.P.Val" else rec$adj_pval,
+      aveexpr_col = if (is.null(rec)) "AveExpr" else rec$aveexpr))
   feat <- structure_features(data, chains, lipid_col = lipid_col)
   if (!".lipid_id" %in% names(feat)) feat$.lipid_id <- make.unique(as.character(feat[[lipid_col]]))
   universes <- list(
@@ -233,7 +356,6 @@ run_structure_sets <- function(data, chains = NULL, lipid_col = "LipidName",
            feature = paste0("Length, ", if (basis == "all chains")
              "longest acyl chain" else basis))))
   }
-  dots <- list(...)
   res <- list(); failed <- list()
   for (u in universes) {
     sub <- feat[u$rows, , drop = FALSE]
@@ -287,7 +409,9 @@ run_structure_sets <- function(data, chains = NULL, lipid_col = "LipidName",
 
 #' Plot structure-defined set results
 #'
-#' @param structure_result Output of \code{\link{run_structure_sets}}.
+#' @param structure_result Output of \code{\link{run_structure_sets}}. Sets
+#'   whose effect cannot be estimated are left out with a warning;
+#'   \code{NULL} is returned when no set can be drawn.
 #' @param publication Drop the subtitle.
 #' @param base_size Base font size.
 #' @param style A style from \code{\link{lsea_style}}.
@@ -302,10 +426,20 @@ plot_structure_sets <- function(structure_result, publication = FALSE, base_size
   ef <- .engine_effect(d, pr$primary_engine)
   d$effect <- ef$x
   d$lab <- paste0(d$Set, "  (n=", d$Size, " vs ", d$Background_size, ")")
+  # A set without an estimable effect (Hedges' g with no spread of the fold
+  # changes) has no position on the x axis. It stays in the table, is left
+  # out of the figure and is named in a warning; with nothing left to draw
+  # the function returns NULL.
+  no_effect <- !is.finite(d$effect)
+  if (any(no_effect))
+    warning("Not shown, no estimable effect: ", paste(d$Set[no_effect], collapse = ", "),
+            ". See $combined.", call. = FALSE)
+  d <- d[!no_effect, , drop = FALSE]
+  if (!nrow(d)) return(NULL)
   d <- d[order(d$Feature, d$effect), ]
   d$lab <- factor(d$lab, levels = unique(d$lab))
-  d$fill_val <- ifelse(d$Significant, d$effect, NA)
-  lim <- max(abs(d$effect), na.rm = TRUE)
+  d$fill_val <- as.numeric(ifelse(d$Significant, d$effect, NA_real_))
+  lim <- max(abs(d$effect), 1e-8)
   d$panel <- sub(",.*$", "", d$Feature)
   p <- ggplot2::ggplot(d, ggplot2::aes(effect, lab)) +
     ggplot2::geom_vline(xintercept = 0, linetype = "dashed", colour = "grey60") +

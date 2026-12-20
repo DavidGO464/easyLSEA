@@ -12,7 +12,9 @@ plot_structure_sets(
 )
 }
 \arguments{
-\item{structure_result}{Output of \code{\link{run_structure_sets}}.}
+\item{structure_result}{Output of \code{\link{run_structure_sets}}. Sets
+whose effect cannot be estimated are left out with a warning;
+\code{NULL} is returned when no set can be drawn.}
 
 \item{publication}{Drop the subtitle.}
 

@@ -410,3 +410,76 @@ utils::globalVariables(c(
 #' Lipid classes that are never tested as a set
 #' @noRd
 .UNANNOTATED <- c("Unknown", "Unclassified", "Ambiguous", "")
+
+
+#' Check a whole-number scalar argument
+#' @noRd
+.check_whole <- function(x, name, min = -.Machine$integer.max) {
+  if (!is.numeric(x) || length(x) != 1L || is.na(x) || !is.finite(x) ||
+      x != round(x) || x < min || abs(x) > .Machine$integer.max)
+    stop("'", name, "' must be a single whole number",
+         if (min > -.Machine$integer.max) paste0(" of at least ", min) else "", ".",
+         call. = FALSE)
+  as.integer(x)
+}
+
+
+#' Optional column of a table
+#'
+#' A default name that is absent is simply not used (NULL). A name the user
+#' chose that is absent, repeated or not numeric is an error.
+#' @noRd
+.opt_col <- function(data, x, default, arg) {
+  if (is.null(x)) return(NULL)
+  if (!is.character(x) || length(x) != 1L || is.na(x))
+    stop("'", arg, "' must be a single column name or NULL.", call. = FALSE)
+  n <- sum(names(data) == x)
+  if (n == 0L) {
+    if (identical(x, default)) return(NULL)
+    stop("Column ", sQuote(x), " (", arg, ") not found in 'data'.", call. = FALSE)
+  }
+  if (n > 1L) stop("Column ", sQuote(x), " occurs more than once in 'data'.", call. = FALSE)
+  if (!is.numeric(data[[x]]))
+    stop("Column ", sQuote(x), " (", arg, ") must be numeric.", call. = FALSE)
+  x
+}
+
+#' Column names recorded in a prepared object or a result (NULL otherwise)
+#' @noRd
+.recorded_cols <- function(x) {
+  if (inherits(x, "easyLSEA_prepared") || inherits(x, "easyLSEA_result")) x$qc$columns
+  else NULL
+}
+
+#' Name of a column inside the chain tables
+#'
+#' The chain tables hold the columns chosen in parse_lipid_chains() under
+#' the standard names (logFC, adj.P.Val, AveExpr). A column is found by its
+#' name in the tables or by the name it had in the original data. A default
+#' name that is absent gives NULL; any other absent name is an error.
+#' @noRd
+.chain_col <- function(chains_result, df, col, role, std, arg) {
+  if (is.null(col)) return(NULL)
+  if (!is.character(col) || length(col) != 1L || is.na(col))
+    stop("'", arg, "' must be a single column name or NULL.", call. = FALSE)
+  if (col %in% names(df)) return(col)
+  orig <- attr(chains_result, "columns")[[role]]
+  if (!is.null(orig) && identical(col, orig) && std %in% names(df)) return(std)
+  if (identical(col, std)) return(NULL)
+  stop("Column ", sQuote(col), " (", arg, ") not found in the chain tables.", call. = FALSE)
+}
+
+#' Permutation settings of the trend tests stored with a chain result
+#' @noRd
+.trend_settings <- function(chains_result) {
+  ts <- attr(chains_result, "trend")
+  tr <- chains_result$trends
+  list(n_perm = ts$n_perm %||% attr(tr, "n_perm") %||% 2000L,
+       seed = ts$seed %||% attr(tr, "seed") %||% 42L)
+}
+
+#' A warning that easyLSEA() lets through when it quietens plot code
+#' @noRd
+.notice <- function(...) {
+  warning(warningCondition(paste0(...), class = "easyLSEA_notice", call = NULL))
+}

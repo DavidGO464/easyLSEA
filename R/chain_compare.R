@@ -39,10 +39,13 @@ utils::globalVariables(c("panel", "n_lab", "mean_fc", "x", "y", "xf", "yf", "ann
 #'   point or tile entry per chain.
 #' @examples
 #' f <- system.file("extdata", "lipidr_example1.csv", package = "easyLSEA")
-#' prep <- prepare_lipids(read.csv(f), lipid_col = "Molecule", verbose = FALSE)
+#' d <- subset(read.csv(f), Class %in% c("Cer", "SM"))
+#' prep <- prepare_lipids(d, lipid_col = "Molecule", verbose = FALSE)
 #' ch <- parse_lipid_chains(prep$data, lipid_col = "Molecule")
 #' compare_chains(ch, classes = c("Cer", "SM"))
 #' \donttest{
+#' prep <- prepare_lipids(read.csv(f), lipid_col = "Molecule", verbose = FALSE)
+#' ch <- parse_lipid_chains(prep$data, lipid_col = "Molecule")
 #' compare_chains(ch, classes = c("PC", "PC O", "PE", "PE O", "PI"),
 #'                type = "trend_length", level = "species")
 #' }
@@ -67,7 +70,16 @@ compare_chains <- function(
   df <- if (level == "species") chains_result$species else chains_result$parsed
   if (is.null(df) || !nrow(df))
     stop("No chain data at the ", level, " level.", call. = FALSE)
+  # The chain tables hold the fold change chosen in parse_lipid_chains() as
+  # "logFC". Its original name is accepted too. Any other column is plotted
+  # with trend tests computed on that same column, never with stored ones.
+  stored_fc <- attr(chains_result, "columns")$fc %||% "logFC"
+  if (!fc_col %in% names(df) && identical(fc_col, stored_fc) && "logFC" %in% names(df))
+    fc_col <- "logFC"
   if (!fc_col %in% names(df)) stop("Column ", sQuote(fc_col), " not found.", call. = FALSE)
+  if (!is.numeric(df[[fc_col]])) stop("Column ", sQuote(fc_col), " must be numeric.", call. = FALSE)
+  stored_ok <- identical(fc_col, "logFC") ||
+    ("logFC" %in% names(df) && isTRUE(all.equal(df[[fc_col]], df$logFC)))
   df$.lipid <- if (".lipid_id" %in% names(df)) df$.lipid_id else df[[1L]]
   n_cls <- tapply(df$.lipid, df$LipidClass, function(z) length(unique(z)))
   avail <- names(n_cls)
@@ -92,7 +104,12 @@ compare_chains <- function(
   lab <- stats::setNames(paste0(classes, "\n", basis[ct[classes]], ", n = ", n_cls[classes]), classes)
   df$panel <- factor(lab[df$LipidClass], levels = lab[classes])
   df$x_cs <- df$analysis_chain_cs; df$y_cl <- df$analysis_chain_cl
-  has_sig <- !is.null(adj_pval_col) && adj_pval_col %in% names(df)
+  # The adjusted p-value is found by its name in the chain tables or by the
+  # name it had in the original data; a chosen column that is absent is an error
+  adj_lbl <- adj_pval_col
+  adj_pval_col <- .chain_col(chains_result, df, adj_pval_col, "adj_pval", "adj.P.Val",
+                             "adj_pval_col")
+  has_sig <- !is.null(adj_pval_col)
   df$is_sig <- if (has_sig) !is.na(df[[adj_pval_col]]) & df[[adj_pval_col]] < fdr_thresh else FALSE
   cmp <- paste0(case_lbl, " vs ", ref_lbl)
   ncol <- ncol %||% min(length(classes), 5L)
@@ -121,18 +138,24 @@ compare_chains <- function(
       ggplot2::facet_wrap(~panel, ncol = ncol, scales = scales) +
       ggplot2::labs(
         title = paste0("Chain composition by lipid class"),
-        subtitle = paste0(cmp, "  |  one colour scale for all panels  |  cell text: lipids",
-                          if (has_sig && tile_label == "both") paste0(" (* ", adj_pval_col, " < ", fdr_thresh, ")") else ""),
+        subtitle = paste0(cmp, "  |  colour: mean log2FC over chain appearances, one scale for all panels",
+                          "  |  cell text: lipids",
+                          if (has_sig && tile_label == "both") paste0(" (* ", adj_lbl, " < ", fdr_thresh, ")") else ""),
         x = paste0(what, " unsaturation (double bonds)"),
         y = paste0(what, " length (carbons)"))
   } else {
     axis <- if (type == "trend_length") "length" else "unsaturation"
     df$x <- if (axis == "length") df$y_cl else df$x_cs
     df$y <- df[[fc_col]]
-    tr <- chains_result$trends
+    tr <- if (stored_ok) chains_result$trends else NULL
     if (is.null(tr) || !nrow(tr))
-      tr <- tryCatch(chain_trends(chains_result, fc_col = fc_col, verbose = FALSE),
-                     error = function(e) data.frame())
+      tr <- tryCatch(chain_trends(chains_result, fc_col = fc_col,
+                                  n_perm = .trend_settings(chains_result)$n_perm,
+                                  seed = .trend_settings(chains_result)$seed, verbose = FALSE),
+                     error = function(e) {
+                       warning("Chain trend tests failed: ", conditionMessage(e), call. = FALSE)
+                       data.frame()
+                     })
     ann <- data.frame(panel = factor(lab[classes], levels = lab[classes]), ann = "trend not tested",
                       stringsAsFactors = FALSE)
     if (nrow(tr)) {
@@ -149,7 +172,7 @@ compare_chains <- function(
       ggplot2::geom_point(ggplot2::aes(colour = is_sig), size = 1.8, alpha = 0.8,
                           position = ggplot2::position_jitter(width = 0.12, height = 0, seed = 1L)) +
       ggplot2::scale_colour_manual(values = c(`TRUE` = st$sig_point, `FALSE` = st$ns_point),
-                                   labels = c(`TRUE` = paste0(adj_pval_col, " < ", fdr_thresh),
+                                   labels = c(`TRUE` = paste0(adj_lbl, " < ", fdr_thresh),
                                               `FALSE` = "not significant"),
                                    name = "Lipid", drop = FALSE) +
       ggplot2::geom_text(data = ann, ggplot2::aes(x = -Inf, y = Inf, label = ann), hjust = -0.05,

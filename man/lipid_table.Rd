@@ -9,7 +9,8 @@ lipid_table(
   chains = NULL,
   lipid_col = NULL,
   detail = c("standard", "compact", "full"),
-  stats = TRUE
+  stats = TRUE,
+  stat_cols = c("logFC", "AveExpr", "t", "P.Value", "adj.P.Val")
 )
 }
 \arguments{
@@ -29,6 +30,12 @@ double-bond positions of each chain in its own column.}
 
 \item{stats}{Include the statistics columns (log2FC, t, p-values,
 abundance) when present.}
+
+\item{stat_cols}{Names of the statistics columns to append when
+\code{stats = TRUE}; columns that are absent are skipped. For an
+\code{easyLSEA} result or a prepared object the default is the columns
+chosen there (\code{fc_col}, ...), so \code{lipid_table(result)} equals
+\code{result$lipid_table}.}
 }
 \value{
 A data.frame with one row per lipid:

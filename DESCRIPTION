@@ -1,6 +1,6 @@
 Package: easyLSEA
 Title: Structure-Aware Lipid Set Enrichment Analysis
-Version: 0.3.0
+Version: 0.3.1
 Authors@R: 
     person("David", "Guardamino Ojeda",
            role = c("aut", "cre"),

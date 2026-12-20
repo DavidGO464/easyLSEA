@@ -12,3 +12,4 @@
 ^CHANGES_FOR_REVIEW\.md$
 ^inst/benchmarks/baseline_0\.2\.1$
 ^\.lintr$
+^tests/testthat/_problems$

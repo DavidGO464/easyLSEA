@@ -121,7 +121,7 @@ midió. easyLSEA usa exactamente esa información y nada más.
 | Nombre | Qué indica | Qué puede hacer easyLSEA |
 |---|---|---|
 | `PC 36:4` | composición total | pruebas por clase; análisis de cadenas a nivel de especie |
-| `PC 16:0_20:4` | las dos cadenas, posiciones sn desconocidas | lo anterior, más análisis en sn-2 **suponiendo** que la segunda cadena es sn-2 (se marca) |
+| `PC 16:0_20:4` | las dos cadenas, posiciones sn desconocidas | lo anterior, más análisis en sn-2 **suponiendo** que la segunda cadena es sn-2 (se marca). Con `_` decide el orden del nombre: `PC 20:4_16:0` se lee como sn-2 = 16:0. Los totales y el nivel de especie no dependen del orden |
 | `PC 16:0/20:4` | cadenas y posiciones sn | lo anterior, con sn-2 indicado |
 | `PC 16:0/20:4(5Z,8Z,11Z,14Z)` | también posiciones de los dobles enlaces | lo anterior; las posiciones se conservan en la tabla de lípidos |
 
@@ -309,11 +309,11 @@ Todas las columnas de `res$lsea$combined`:
 | `fgsea_pval`, `FDR_fgsea`, `log2err` | valor p, FDR y precisión de la estimación del valor p de fgsea |
 | `N_leadingEdge`, `LeadingEdge` | número y nombres de los lípidos que impulsan el resultado de fgsea |
 | `KS_D`, `KS_pval`, `FDR_KS` | estadístico KS (0 a 1), valor p y FDR |
-| `Direction_KS` | dirección del conjunto según su tamaño de efecto (puede diferir de `Direction`, que proviene del motor principal) |
+| `Direction_KS` | dirección descriptiva del conjunto: el signo de la diferencia de medias del log2FC, conjunto menos los demás lípidos (`up in <caso>`, `up in <referencia>` o `no difference in mean log2FC`). Coincide con el signo de `DirectionalScore` cuando este existe, y puede diferir de `Direction`, que proviene del motor principal. El valor p bilateral de KS no depende de ella |
 | `KS_ties` | `TRUE` cuando hubo valores empatados y el valor p de KS es aproximado |
 | `Correlation`, `Direction_camera`, `camera_pval`, `FDR_camera` | solo en modo muestras: correlación entre lípidos estimada para el conjunto, y dirección, valor p y FDR de camera |
-| `DirectionalScore` | g de Hedges del log2FC, conjunto frente a los demás lípidos: tamaño de efecto estandarizado; alrededor de 0.2 pequeño, 0.5 mediano, 0.8 grande |
-| `DS_perm_pval` | valor p por permutación de ese tamaño de efecto |
+| `DirectionalScore` | g de Hedges del log2FC, conjunto frente a los demás lípidos: tamaño de efecto estandarizado; alrededor de 0.2 pequeño, 0.5 mediano, 0.8 grande. `NA` cuando no se puede estimar (sin dispersión de los cambios en ninguno de los dos grupos) |
+| `DS_perm_pval` | valor p por permutación de ese tamaño de efecto (`NA` cuando el tamaño de efecto es `NA`) |
 | `Median_log2FC_set`, `Median_log2FC_background`, `Delta_median_log2FC` | mediana del fold change del conjunto, de los demás lípidos y su diferencia |
 | `N_contributing_KS`, `ContributingLipids_KS` | miembros del conjunto en el lado enriquecido de la mayor diferencia KS |
 | `Concordance` | significativo en `Both` (ambos), `fgsea only`, `KS only` o `Neither` (ninguno) |
@@ -367,6 +367,7 @@ print(wide, digits = 2, row.names = FALSE)
 | `min_n` | 5 | mínimo de lípidos por conjunto |
 | `ks_stat` | `"rank_metric"` | valores que compara KS; `"logFC"` para el comportamiento de la versión 0.2.1 |
 | `n_perm` | 2000 | permutaciones para `DS_perm_pval` |
+| `trend_n_perm`, `trend_seed` | 2000, 42 | permutaciones y semilla aleatoria de las pruebas de tendencia de cadenas; independientes de `n_perm` y `seed` |
 | `fgsea_nperm` | 10000 | muestreo preliminar de fgsea |
 | `skip_identical_levels` | `TRUE` | no volver a evaluar un nivel con conjuntos idénticos |
 | `group_cols` | clase y categorías | cualquier columna de agrupación propia |
@@ -442,9 +443,10 @@ print(tr[order(tr$FDR), c("LipidClass", "level", "axis", "n_lipids",
 | `n_lipids`, `n_chain_obs` | lípidos y observaciones de cadena utilizados |
 | `x_min`, `x_max` | intervalo de longitud de cadena o de dobles enlaces |
 | `spearman_rho` | correlación de rangos entre el valor de la cadena y el log2FC; positiva = las cadenas más largas o más insaturadas son relativamente mayores en el grupo caso |
-| `perm_pval` | valor p por permutación; los fold changes se permutan entre lípidos manteniendo juntas las cadenas de cada lípido, de modo que un TG cuenta una sola vez |
+| `perm_pval` | valor p por permutación; los fold changes se permutan entre lípidos manteniendo juntas las cadenas de cada lípido, de modo que un TG cuenta una sola vez. Es una estimación de Monte Carlo: reproducible para una misma tabla, `trend_n_perm` y `trend_seed`, pero cambia un poco con el orden de las filas (alrededor de ±0.01 cerca de 0.05 con 2000 permutaciones); use más permutaciones cuando un resultado esté cerca del umbral |
 | `slope`, `slope_ci_low`, `slope_ci_high` | cambio en el log2FC por carbono o por doble enlace; intervalo de confianza cuando cada lípido tiene una sola cadena analizada |
 | `FDR` | BH sobre todas las pruebas de tendencia |
+| `note` | vacío, o una observación cuando una fila a nivel de especie es la misma prueba de Spearman que la del nivel molecular (los mismos lípidos y los mismos rangos en otra escala): comparte ese valor p y se cuenta una sola vez para la FDR |
 
 Una tendencia no indica que la clase haya cambiado en conjunto. Indica que
 el cambio difiere a lo largo de la cadena. Una clase puede no cambiar en
@@ -456,7 +458,7 @@ promedio y aun así mostrar una tendencia marcada.
 
 | Nombre | Gráfico |
 |---|---|
-| `tile_<clase>` | longitud de cadena (y) por dobles enlaces (x); color = log2FC medio; texto = lípidos en la celda y, con `*`, lípidos significativos |
+| `tile_<clase>` | longitud de cadena (y) por dobles enlaces (x); color = log2FC medio sobre las apariciones de la cadena en la celda (un lípido que contiene la cadena dos veces cuenta dos veces); texto = número de lípidos de la celda, cada uno contado una vez, y, con `*`, lípidos significativos |
 | `trend_length_<clase>` | log2FC frente a la longitud de cadena |
 | `trend_unsat_<clase>` | log2FC frente a los dobles enlaces |
 | `tile_species_<clase>`, ... | lo mismo a nivel de especie |
@@ -480,11 +482,11 @@ Opciones de `plot_chains()`:
 |---|---|
 | `level` | `"molecular"` o `"species"` |
 | `smooth_method`, `smooth_span`, `smooth_se` | loess o recta, suavidad, banda de confianza |
-| `smooth_weighted` | ponderar la curva por abundancia |
+| `smooth_weighted` | `TRUE`: cada posición del eje x entra al ajuste de la curva con un peso igual a su número de lípidos; `FALSE`: pesos iguales. Es independiente de la media de cada posición, que se pondera por abundancia (`2^AveExpr`) cuando esa columna es válida; el subtítulo indica ambas cosas |
 | `show_points` | mostrar las cadenas individuales |
 | `tile_label` | `"both"`, `"n"`, `"sig"`, `"none"` |
-| `tile_weight` | `"none"` o `"abundance"` para la media de la celda |
-| `trend_test` | anotar rho de Spearman, la pendiente o nada |
+| `tile_weight` | `"none"`: media simple; `"abundance"`: media ponderada por `2^AveExpr` o por una columna lineal `weight`. Si los pesos faltan o no son válidos se muestra la media simple, con una advertencia, y el gráfico lo indica |
+| `trend_test` | anotar rho de Spearman, o además la pendiente (descriptiva), o nada. El valor p y la FDR que se muestran son siempre los de la prueba de permutación de Spearman |
 | `fdr_thresh`, `adj_pval_col`, `lfc_cutoff` | qué lípidos se marcan como significativos |
 | `min_n_tile`, `min_n_trend` | mínimo de lípidos para generar un gráfico |
 
@@ -510,9 +512,15 @@ panel indica la cadena mostrada y el número de lípidos.
 Estos conjuntos se definen por la estructura y se evalúan **dentro de su
 grupo**, con los mismos motores que las pruebas por clase.
 
+Cada conjunto se compara con **todos los demás lípidos elegibles de su
+grupo**, no con un subgrupo elegido. Los plasmalógenos, por ejemplo, se
+comparan con los glicerofosfolípidos diacilo, liso y alquil éter en
+conjunto; `Size` y `Background_size` dan los dos recuentos. No es un
+contraste de plasmalógenos frente a diacilos.
+
 | Característica | Grupo | Conjuntos |
 |---|---|---|
-| Tipo de enlace | glicerofosfolípidos | diacilo; alquil éter (O-); plasmalógeno (P-); éter no resuelto |
+| Tipo de enlace | glicerofosfolípidos | diacilo; liso (monoacilo); alquil éter (O-); plasmalógeno (P-); éter no resuelto |
 | Base esfingoide | esfingolípidos | d18:0, d18:1, d18:2, ... |
 | Insaturación de la cadena analizada | cada clase | saturada, monoinsaturada, poliinsaturada |
 | Longitud de la cadena analizada | cada clase | <C14, C14-C20, >=C21 |

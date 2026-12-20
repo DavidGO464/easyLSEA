@@ -21,7 +21,8 @@ of the tests used and the references to cite.
 }
 \examples{
 f <- system.file("extdata", "lipidr_example1.csv", package = "easyLSEA")
-res <- easyLSEA(read.csv(f), lipid_col = "Molecule", engine = "ks",
+d <- subset(read.csv(f), Class \%in\% c("LPC", "LPE", "PG"))
+res <- easyLSEA(d, lipid_col = "Molecule", engine = "ks",
                 n_perm = 100L, run_chains = FALSE, plots = FALSE, verbose = FALSE)
 cat(methods_text(res))
 }

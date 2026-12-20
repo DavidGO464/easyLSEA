@@ -443,6 +443,16 @@ default_chain_config <- function() {
 #' head(chains$parsed)
 #' head(chains$summary)
 #'
+#' @param fc_col,adj_pval_col,aveexpr_col Columns of \code{data} with the
+#'   log2 fold change, the adjusted p-value and the average log2 abundance.
+#'   They are carried through the chain tables as \code{logFC},
+#'   \code{adj.P.Val} and \code{AveExpr}, whatever they are called in
+#'   \code{data}; a column given here takes precedence over one that
+#'   happens to carry the standard name. A default name that is absent is
+#'   ignored; any other name that is absent, repeated or not numeric is an
+#'   error. \code{NULL} switches a column off.
+#' @param trend_n_perm,trend_seed Permutations and random seed for the chain
+#'   trend tests (\code{\link{chain_trends}}).
 #' @export
 parse_lipid_chains <- function(
     data,
@@ -451,12 +461,53 @@ parse_lipid_chains <- function(
     shorthand_col = "Shorthand",
     rank_col      = "Confidence_rank",
     min_rank      = "E",
-    cls_config    = default_chain_config()
+    cls_config    = default_chain_config(),
+    fc_col        = "logFC",
+    adj_pval_col  = "adj.P.Val",
+    aveexpr_col   = "AveExpr",
+    trend_n_perm  = 2000L,
+    trend_seed    = 42L
 ) {
 
   # -- Input checks ------------------------------------------------------------
+  # A prepared object carries the columns chosen in prepare_lipids(); they
+  # are used unless the argument is given here
+  if (inherits(data, "easyLSEA_prepared")) {
+    rec <- data$qc$columns
+    if (missing(lipid_col)) lipid_col <- rec$lipid
+    if (missing(fc_col)) fc_col <- rec$fc
+    if (missing(adj_pval_col)) adj_pval_col <- rec$adj_pval
+    if (missing(aveexpr_col)) aveexpr_col <- rec$aveexpr
+    data <- data$data
+  }
   if (!is.data.frame(data))
     stop("'data' must be a data.frame.", call. = FALSE)
+  trend_n_perm <- .check_whole(trend_n_perm, "trend_n_perm", min = 1)
+  if (!is.null(trend_seed)) trend_seed <- .check_whole(trend_seed, "trend_seed")
+  # The chosen columns travel through the chain tables under the standard
+  # names (logFC, adj.P.Val, AveExpr), so that every later step (trends,
+  # tiles, plots) uses them even when another column carries the standard
+  # name. A default name that is absent is simply not used: the parser also
+  # works on a table of names alone.
+  chosen <- list(logFC = fc_col, adj.P.Val = adj_pval_col, AveExpr = aveexpr_col)
+  for (std in names(chosen)) {
+    col <- chosen[[std]]
+    if (is.null(col)) { data[[std]] <- NULL; next }
+    if (!is.character(col) || length(col) != 1L || is.na(col))
+      stop("Column names must be single strings (problem with the ", std, " column).",
+           call. = FALSE)
+    n_match <- sum(names(data) == col)
+    if (n_match > 1L)
+      stop("Column '", col, "' occurs ", n_match, " times in 'data'.", call. = FALSE)
+    if (n_match == 0L) {
+      if (!identical(col, std))
+        stop("Column '", col, "' not found in 'data'.", call. = FALSE)
+      next
+    }
+    if (!is.numeric(data[[col]]))
+      stop("Column '", col, "' must be numeric.", call. = FALSE)
+    if (!identical(col, std)) data[[std]] <- data[[col]]
+  }
   for (col in c(lipid_col, class_col)) {
     if (!col %in% names(data))
       stop("Column ", sQuote(col), " not found in 'data'.", call. = FALSE)
@@ -615,9 +666,53 @@ parse_lipid_chains <- function(
     wide    = wide_df,
     species = species_df
   )
-  out$trends <- tryCatch(chain_trends(out, verbose = FALSE),
-                         error = function(e) NULL)
+  attr(out, "columns") <- list(fc = fc_col, adj_pval = adj_pval_col, aveexpr = aveexpr_col)
+  # Kept also when no trend can be tested, so that a later recalculation
+  # (plots with another column) uses the same permutations and seed
+  attr(out, "trend") <- list(n_perm = trend_n_perm, seed = trend_seed %||% 1L)
+  n_assumed <- if ("sn_position" %in% names(parsed_df))
+    length(unique(parsed_df[[1L]][parsed_df$sn_position %in% "assumed"])) else 0L
+  if (n_assumed > 0L)
+    message("sn-position assumed for ", n_assumed, " lipid(s) written with '_': the ",
+            "second chain is taken as sn-2. Names written with '/' state the position.")
+  out$trends <- tryCatch(
+    chain_trends(out, n_perm = trend_n_perm, seed = trend_seed, verbose = FALSE),
+    error = function(e) {
+      warning("Chain trend tests failed: ", conditionMessage(e), call. = FALSE)
+      NULL
+    })
   out
+}
+
+
+# -- Abundance weights for chain plots -------------------------------------------
+
+#' Linear abundance weights for the rows of a chain table
+#'
+#' \code{AveExpr} is a log2 abundance and is used as \code{2^AveExpr};
+#' a \code{weight} column is taken as it is (linear). Returns the weights,
+#' their source and label, and the reason why they cannot be used, if any.
+#' Only rows with a fold change need a valid weight.
+#' @noRd
+.abundance_weights <- function(df, fc_col) {
+  src <- if ("AveExpr" %in% names(df)) "AveExpr"
+         else if ("weight" %in% names(df)) "weight" else NULL
+  if (is.null(src))
+    return(list(w = NULL, source = NULL, label = NULL, problem = "no weight column"))
+  raw <- df[[src]]
+  if (!is.numeric(raw))
+    return(list(w = NULL, source = src, label = NULL,
+                problem = paste0("column '", src, "' is not numeric")))
+  w <- if (src == "AveExpr") 2^raw else raw
+  need <- !is.na(df[[fc_col]])
+  bad <- need & (is.na(w) | !is.finite(w) | w < 0)
+  if (any(bad))
+    return(list(w = NULL, source = src, label = NULL,
+                problem = paste0(sum(bad), " missing, infinite or negative weight(s) in '",
+                                 src, "'")))
+  w[!need] <- 0
+  list(w = w, source = src,
+       label = if (src == "AveExpr") "2^AveExpr" else "column 'weight'", problem = NULL)
 }
 
 
@@ -806,11 +901,14 @@ parse_lipid_chains <- function(
 #'   curve. Default: \code{0.75}. A warning is issued when
 #'   \code{smooth_span < 0.5} and fewer than 10 observations are available,
 #'   as this combination risks overfitting.
-#' @param smooth_weighted Logical(1). If \code{TRUE} (default), the smoothing
-#'   curve is weighted by the number of chain observations per x-axis position,
-#'   giving more influence to well-represented chain lengths/unsaturations.
-#'   Mathematically more appropriate than unweighted loess when observation
-#'   counts are unequal across positions.
+#' @param smooth_weighted Logical(1). The curve is fitted to one mean per
+#'   x position. If \code{TRUE} (default) each position enters the fit with
+#'   a weight equal to its number of lipids; \code{FALSE} gives every
+#'   position the same weight. This is separate from how the mean of a
+#'   position is computed: that mean is weighted by linear abundance
+#'   (\code{2^AveExpr}, or a linear \code{weight} column) when such a column
+#'   exists and is valid, and is a plain mean otherwise. The subtitle states
+#'   both choices.
 #' @param smooth_se Logical(1). Whether to display the 95\% confidence
 #'   interval ribbon around the smoothing curve. Default: \code{TRUE}.
 #' @param show_points Logical(1). Whether to display individual lipid points
@@ -819,9 +917,11 @@ parse_lipid_chains <- function(
 #'   classes with many lipids).
 #' @param trend_test Statistic annotated on trend plots, taken from
 #'   \code{\link{chain_trends}}: \code{"spearman"} (default) shows Spearman's
-#'   rho, \code{"lm"} the linear slope; both with the lipid-level permutation
-#'   p-value and its FDR. \code{"none"} shows no annotation. The smoothing
-#'   curve is a descriptive display and is not what is tested.
+#'   rho with its lipid-level permutation p-value and FDR. \code{"lm"} adds
+#'   the linear slope as a description; the p-value and FDR shown are still
+#'   those of the Spearman permutation test, and are labelled as such.
+#'   \code{"none"} shows no annotation. The smoothing curve is a descriptive
+#'   display and is not what is tested.
 #' @param trend_x_step_length Integer(1) or \code{NULL}. Step size for
 #'   x-axis tick marks in chain length trend plots. Default: \code{2L}
 #'   (every 2 carbons), suitable for the typical range of 8--36 carbons.
@@ -835,8 +935,13 @@ parse_lipid_chains <- function(
 #'   the sn-2, N-acyl, single or individual acyl chains. \code{"species"}:
 #'   sum composition (total carbons and double bonds), which also covers
 #'   lipids whose names do not resolve individual chains.
-#' @param tile_weight \code{"none"} (default): plain mean log2FC per cell.
-#'   \code{"abundance"}: mean weighted by linear abundance (2^AveExpr).
+#' @param tile_weight \code{"none"} (default): plain mean log2FC of the
+#'   chain appearances in the cell (a lipid that carries the chain twice
+#'   counts twice; the cell label counts each lipid once).
+#'   \code{"abundance"}: mean weighted by linear abundance, \code{2^AveExpr}
+#'   or a linear \code{weight} column. If the weights are absent, missing,
+#'   infinite, negative or sum to zero in a cell, the plain mean is shown
+#'   with a warning and the plot says so.
 #' @param sig_col Optional 0/1 or logical column marking significant lipids.
 #'   By default significance is computed from \code{adj_pval_col} and
 #'   \code{fdr_thresh}.
@@ -896,8 +1001,13 @@ plot_chains <- function(
   name_tag <- if (level == "species") "species_" else ""
   trends_tbl <- chains_result$trends
   if (is.null(trends_tbl) || !nrow(trends_tbl))
-    trends_tbl <- tryCatch(chain_trends(chains_result, verbose = FALSE),
-                           error = function(e) data.frame())
+    trends_tbl <- tryCatch(chain_trends(chains_result, n_perm = .trend_settings(chains_result)$n_perm,
+                                        seed = .trend_settings(chains_result)$seed, verbose = FALSE),
+                           error = function(e) {
+                             warning("Chain trend tests failed: ", conditionMessage(e),
+                                     call. = FALSE)
+                             data.frame()
+                           })
   if (nrow(trends_tbl)) trends_tbl <- trends_tbl[trends_tbl$level == level, , drop = FALSE]
 
   if (is.null(df) || nrow(df) == 0L) {
@@ -914,10 +1024,21 @@ plot_chains <- function(
   classes_trend <- names(which(n_obs_cls >= min_n_trend))
 
   # Determine logFC and sig columns (flexible names)
-  fc_col  <- intersect(c("logFC", "log2FC"), names(df))[[1L]]
+  fc_col  <- intersect(c("logFC", "log2FC"), names(df))
+  if (!length(fc_col))
+    stop("The chain tables hold no log2 fold change. Run parse_lipid_chains() on a ",
+         "table with the fold-change column (argument 'fc_col').", call. = FALSE)
+  fc_col <- fc_col[[1L]]
   # Significance of individual lipids: computed here from the adjusted
   # p-value and fdr_thresh (optionally |log2FC| >= lfc_cutoff). A precomputed
   # 0/1 column is used only when 'sig_col' is given explicitly.
+  # Columns are found by their name in the chain tables or by the name they
+  # had in the original data; a chosen column that does not exist is an error
+  if (!is.null(sig_col) && !sig_col %in% names(df))
+    stop("Column ", sQuote(sig_col), " (sig_col) not found in the chain tables.", call. = FALSE)
+  adj_lbl <- adj_pval_col
+  adj_pval_col <- .chain_col(chains_result, df, adj_pval_col, "adj_pval", "adj.P.Val",
+                             "adj_pval_col")
   if (!is.null(sig_col) && sig_col %in% names(df)) {
     df$.sig <- as.integer(.as_flag(df[[sig_col]]))
     sig_criterion <- paste0("column '", sig_col, "'")
@@ -925,22 +1046,45 @@ plot_chains <- function(
   } else if (!is.null(adj_pval_col) && adj_pval_col %in% names(df)) {
     df$.sig <- as.integer(!is.na(df[[adj_pval_col]]) & df[[adj_pval_col]] < fdr_thresh &
                             abs(df[[fc_col]]) >= lfc_cutoff)
-    sig_criterion <- paste0(adj_pval_col, " < ", fdr_thresh,
+    sig_criterion <- paste0(adj_lbl, " < ", fdr_thresh,
                             if (lfc_cutoff > 0) paste0(" and |log2FC| >= ", lfc_cutoff) else "")
     has_sig <- TRUE
   } else {
     df$.sig <- 0L; sig_criterion <- "no adjusted p-value column"; has_sig <- FALSE
   }
   sig_col <- ".sig"
-  # Weight column for loess smoothing:
-  # Prefer AveExpr (LIMMA average log2 expression — proxy for abundance).
-  # Weights are applied as 2^AveExpr to convert from log2 to linear scale,
-  # giving more influence to abundant lipids. Falls back to a "weight" column
-  # if present, otherwise no weighting.
-  wt_col     <- if ("AveExpr" %in% names(df)) "AveExpr"
-  else if ("weight" %in% names(df)) "weight"
-  else NULL
-  wt_is_log2 <- !is.null(wt_col) && wt_col == "AveExpr"
+  # Abundance weights: 2^AveExpr (AveExpr is a log2 abundance, so negative
+  # values are valid), or a 'weight' column that is already linear. They are
+  # used (a) for the tile colour when tile_weight = "abundance" and (b) for
+  # the mean of each x position in the trend plots. They are checked for
+  # each class and each kind of plot separately, so a missing weight in one
+  # class never changes the plots of another. Where a weight is missing,
+  # infinite or negative, or a cell has zero total weight, that plot shows
+  # plain means, says so, and the classes are named in one warning.
+  weight_problems <- character()
+  class_weights <- function(d, key, what) {
+    aw <- .abundance_weights(d, fc_col)
+    equal <- rep(1, nrow(d))
+    if (is.null(aw$source)) return(list(use = FALSE, w = equal, label = "equal weights"))
+    problem <- aw$problem
+    if (is.null(problem)) {
+      ok <- !is.na(d[[fc_col]])
+      if (any(ok) && any(tapply(aw$w[ok], key[ok], sum) <= 0))
+        problem <- "the weights of a cell sum to zero"
+    }
+    if (!is.null(problem)) {
+      weight_problems <<- c(weight_problems,
+                            paste0(d$LipidClass[[1L]], " (", what, "): ", problem))
+      return(list(use = FALSE, w = equal, label = "equal weights (abundance weights invalid)"))
+    }
+    list(use = TRUE, w = aw$w, label = paste0("weighted by ", aw$label))
+  }
+  if (tile_weight == "abundance" && !any(c("AveExpr", "weight") %in% names(df)))
+    .notice("tile_weight = \"abundance\": no 'AveExpr' or 'weight' column; ",
+            "plain means are shown.")
+  curve_lbl <- function(pw) paste0(
+    "position means: ", pw$label, "  |  curve fit: ",
+    if (isTRUE(smooth_weighted)) "weighted by lipids per position" else "unweighted")
 
   plots <- list()
   sn_note <- function(d) {
@@ -954,12 +1098,18 @@ plot_chains <- function(
     r <- trends_tbl[trends_tbl$LipidClass == cls & trends_tbl$axis == axis, , drop = FALSE]
     if (!nrow(r)) return(NULL)
     unit <- if (axis == "length") "carbon" else "double bond"
-    est <- if (trend_test == "spearman") sprintf("Spearman rho = %+.2f", r$spearman_rho)
-    else sprintf("slope = %+.3f log2FC per %s%s", r$slope, unit,
-                 if (!is.na(r$slope_ci_low)) sprintf(" (95%% CI %+.3f to %+.3f)", r$slope_ci_low, r$slope_ci_high) else "")
-    paste0(est, ", permutation p = ", formatC(r$perm_pval, digits = 2, format = "g"),
-           ", FDR = ", formatC(r$FDR, digits = 2, format = "g"),
-           " (", r$n_lipids, " lipids; lipid-level test)")
+    r <- r[1L, , drop = FALSE]
+    # The p-value and FDR always belong to the Spearman permutation test;
+    # the slope is a description and has no p-value of its own.
+    test <- paste0("permutation p = ", formatC(r$perm_pval, digits = 2, format = "g"),
+                   ", FDR = ", formatC(r$FDR, digits = 2, format = "g"),
+                   " (", r$n_lipids, " lipids; lipid-level test)")
+    if (trend_test == "spearman")
+      paste0(sprintf("Spearman rho = %+.2f", r$spearman_rho), ", ", test)
+    else paste0(
+      sprintf("slope = %+.3f log2FC per %s (descriptive%s)", r$slope, unit,
+              if (!is.na(r$slope_ci_low)) sprintf("; 95%% CI %+.3f to %+.3f", r$slope_ci_low, r$slope_ci_high) else ""),
+      "\n", sprintf("Spearman rho = %+.2f", r$spearman_rho), ", ", test)
   }
 
   # -- Tile plots --------------------------------------------------------------
@@ -970,17 +1120,21 @@ plot_chains <- function(
 
     cell_key <- paste(df_cls$analysis_chain_cl,
                       df_cls$analysis_chain_cs, sep = "|")
+    tile_w <- if (tile_weight == "abundance") class_weights(df_cls, cell_key, "tile")
+              else list(use = FALSE, w = rep(1, nrow(df_cls)), label = "equal weights")
+    df_cls$.w <- tile_w$w
 
     tile <- do.call(rbind, lapply(unique(cell_key), function(k) {
       sub <- df_cls[cell_key == k, ]
-      wt  <- if (tile_weight == "abundance" && !is.null(wt_col)) {
-        if (wt_is_log2) 2^sub[[wt_col]] else sub[[wt_col]]
-      } else rep(1, nrow(sub))
+      # Colour: mean over chain appearances (a lipid with the chain twice
+      # counts twice). Label: unique lipids in the cell.
+      wt  <- sub$.w
       data.frame(
         cl_f       = sub$analysis_chain_cl[[1L]],
         cs_f       = sub$analysis_chain_cs[[1L]],
         mean_logFC = stats::weighted.mean(sub[[fc_col]], w = wt, na.rm = TRUE),
         n_lip_cell = length(unique(sub[[1L]])),
+        n_chain_obs = sum(!is.na(sub[[fc_col]])),
         n_sig_cell = if (has_sig)
           sum(sub[[sig_col]][!duplicated(sub[[1L]])], na.rm = TRUE)
         else 0L
@@ -994,7 +1148,7 @@ plot_chains <- function(
       ggplot2::geom_tile(color = "white", linewidth = 0.4) +
       ggplot2::scale_fill_gradient2(
         midpoint = 0, low = st$low, mid = "white", high = st$high,
-        name = if (tile_weight == "abundance") "abundance-\nweighted\nmean log2FC" else "mean\nlog2FC"
+        name = if (tile_w$use) "abundance-\nweighted\nmean log2FC" else "mean\nlog2FC"
       ) +
       ggplot2::geom_text(
         ggplot2::aes(label = paste0(
@@ -1009,8 +1163,9 @@ plot_chains <- function(
         subtitle = paste0(
           case_lbl, " vs ", ref_lbl, "  |  n = ", n_lip, " lipids  |  ",
           .method_lbl(ctype), "\n",
-          "fill = ", if (tile_weight == "abundance") "abundance-weighted (2^AveExpr) " else "",
-          "mean log2FC  |  n (n_sig*): lipids per cell",
+          "fill = mean log2FC over chain appearances",
+          if (tile_weight == "abundance") paste0(", ", tile_w$label) else "",
+          "  |  n (n_sig*): lipids per cell",
           if (has_sig) paste0(" (* ", sig_criterion, ")") else "",
           sn_note(df_cls)
         ),
@@ -1049,6 +1204,8 @@ plot_chains <- function(
     }
 
     axis_now <- "cl"
+    pos_w <- class_weights(df_cls, as.character(df_cls$analysis_chain_cl), "chain-length trend")
+    df_cls$.w <- pos_w$w
     # df_agg: weighted mean logFC per unique chain length position.
     # Used for the smoothing curve and statistical test to avoid
     # pseudoreplication (a TG with 3 chains would otherwise contribute
@@ -1057,9 +1214,7 @@ plot_chains <- function(
     df_agg_length <- do.call(rbind, lapply(
       split(df_cls, df_cls$analysis_chain_cl),
       function(sub) {
-        wts <- if (!is.null(wt_col)) {
-          if (wt_is_log2) 2^sub[[wt_col]] else sub[[wt_col]]
-        } else rep(1, nrow(sub))
+        wts <- sub$.w
         data.frame(
           analysis_chain_cl = sub$analysis_chain_cl[[1L]],
           mean_logFC        = stats::weighted.mean(sub[[fc_col]],
@@ -1070,10 +1225,7 @@ plot_chains <- function(
       }
     ))
 
-    wt_label_length <- if (!is.null(wt_col))
-      paste0("curve weighted by: 2^", wt_col)
-    else
-      "curve: equal weights"
+    wt_label_length <- curve_lbl(pos_w)
 
     p <- ggplot2::ggplot(df_pts,
                          ggplot2::aes(x = analysis_chain_cl,
@@ -1099,7 +1251,7 @@ plot_chains <- function(
         )
     }
 
-    # Smoothing curve — weighted by n observations per position if requested
+    # Smoothing curve; weighted by lipids per position when smooth_weighted
     smooth_args <- list(
       method    = smooth_method,
       se        = smooth_se,
@@ -1122,12 +1274,13 @@ plot_chains <- function(
     # Curve fitted on aggregated means (one point per x position)
     p <- p + do.call(ggplot2::geom_smooth,
                      c(list(data      = df_agg_length,
-                            mapping   = ggplot2::aes(x = analysis_chain_cl,
-                                                     y = mean_logFC,
-                                                     weight = n_lip_pos)),
+                            mapping   = if (isTRUE(smooth_weighted))
+                              ggplot2::aes(x = analysis_chain_cl, y = mean_logFC,
+                                           weight = n_lip_pos)
+                            else ggplot2::aes(x = analysis_chain_cl, y = mean_logFC)),
                        smooth_args))
 
-    # Statistical annotation — Spearman on aggregated means (no pseudoreplication)
+    # Annotation: lipid-level permutation test from chain_trends()
     ann_length <- trend_ann(cls, "length")
 
     p <- p +
@@ -1197,13 +1350,13 @@ plot_chains <- function(
     }
 
     axis_now <- "cs"
+    pos_w <- class_weights(df_cls, as.character(df_cls$analysis_chain_cs), "unsaturation trend")
+    df_cls$.w <- pos_w$w
     # df_agg: weighted mean logFC per unique unsaturation position.
     df_agg_unsat <- do.call(rbind, lapply(
       split(df_cls, df_cls$analysis_chain_cs),
       function(sub) {
-        wts <- if (!is.null(wt_col)) {
-          if (wt_is_log2) 2^sub[[wt_col]] else sub[[wt_col]]
-        } else rep(1, nrow(sub))
+        wts <- sub$.w
         data.frame(
           analysis_chain_cs = sub$analysis_chain_cs[[1L]],
           mean_logFC        = stats::weighted.mean(sub[[fc_col]],
@@ -1214,10 +1367,7 @@ plot_chains <- function(
       }
     ))
 
-    wt_label_unsat <- if (!is.null(wt_col))
-      paste0("curve weighted by: 2^", wt_col)
-    else
-      "curve: equal weights"
+    wt_label_unsat <- curve_lbl(pos_w)
 
     p <- ggplot2::ggplot(df_pts,
                          ggplot2::aes(x = analysis_chain_cs,
@@ -1264,12 +1414,13 @@ plot_chains <- function(
     # Curve fitted on aggregated means (one point per x position)
     p <- p + do.call(ggplot2::geom_smooth,
                      c(list(data      = df_agg_unsat,
-                            mapping   = ggplot2::aes(x = analysis_chain_cs,
-                                                     y = mean_logFC,
-                                                     weight = n_lip_pos)),
+                            mapping   = if (isTRUE(smooth_weighted))
+                              ggplot2::aes(x = analysis_chain_cs, y = mean_logFC,
+                                           weight = n_lip_pos)
+                            else ggplot2::aes(x = analysis_chain_cs, y = mean_logFC)),
                        smooth_args))
 
-    # Statistical annotation — Spearman on aggregated means (no pseudoreplication)
+    # Annotation: lipid-level permutation test from chain_trends()
     ann_unsat <- trend_ann(cls, "unsaturation")
 
     p <- p +
@@ -1313,6 +1464,9 @@ plot_chains <- function(
     plots[[paste0("trend_unsat_", name_tag, cls)]] <- p
   }
 
+  if (length(weight_problems))
+    .notice("Abundance weights not used, plain means are shown (", level, " level) for: ",
+            paste(weight_problems, collapse = "; "), ".")
   message("Generated ", length(plots), " chain analysis plot(s).")
   lapply(plots, .finish_plot, st = st)
 }
