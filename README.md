@@ -20,8 +20,9 @@ to show smaller increases.**
 ![Mean log2 fold changes for 29 ceramides and 25 sphingomyelins by N-acyl carbon count and number of double bonds. Among ceramides, the mean is 2.71 at 18:0 and 0.89 at 24:0.](man/figures/README-n-acyl-heatmap.png)
 
 *Each cell shows the mean log2 fold change of intact lipids sharing an
-N-acyl chain length and double-bond count. Both panels use the same colour
-scale. Blank cells indicate combinations absent from the analysed data.*
+N-acyl chain length and double-bond count. Both panels share a scale centred
+at zero (white). Red indicates higher abundance in the high-fat group and
+blue indicates lower abundance. Blank cells have no observations.*
 
 [English manual](https://cran.r-project.org/web/packages/easyLSEA/vignettes/easyLSEA-manual.html) ·
 [Manual en español](https://cran.r-project.org/web/packages/easyLSEA/vignettes/easyLSEA-manual-es.html) ·
@@ -97,40 +98,48 @@ saturated 18:0 and 24:0 N-acyl chains each contain two lipids. Their mean
 log2 fold changes are 2.71 and 0.89, respectively.
 
 ```r
-compare_chains(res, classes = c("Cer", "SM"), type = "tile", tile_label = "n")
+compare_chains(res, classes = c("Cer", "SM"), type = "tile", tile_label = "n") +
+  ggplot2::theme_classic()
 ```
 
-The call above displays lipid counts. The figure at the top uses the same
-cell means for colour and adds their numeric values with ggplot2.
+The example above labels each cell with the number of lipids. To display
+the mean log2 fold change in each cell, as in the opening figure, use
+the default easyLSEA palette and add the numeric labels with ggplot2.
 
 ```r
 library(ggplot2)
 
 st <- lsea_style(
-  palette = "brand", base_size = 13,
+  palette = "default",
   title = "High-fat vs normal diet in mouse serum", subtitle = "",
-  x_lab = "N-acyl double bonds", y_lab = "N-acyl carbons",
-  legend_position = "bottom"
+  x_lab = "N-acyl double bonds", y_lab = "N-acyl carbons"
 )
-p <- compare_chains(res, classes = c("Cer", "SM"), type = "tile",
-                    tile_label = "none", shared_scales = TRUE, style = st)
-p <- p +
-  geom_text(aes(label = sprintf("%.2f", mean_fc)), size = 4, colour = "#132F43") +
-  facet_wrap(~panel, nrow = 1, labeller = as_labeller(function(x)
-    sub("SM\nN-acyl, n = ", "Sphingomyelins  ·  n = ",
-    sub("Cer\nN-acyl, n = ", "Ceramides  ·  n = ", x)))) +
+tiles <- compare_chains(res, classes = c("Cer", "SM"), type = "tile",
+                        tile_label = "none", shared_scales = TRUE, style = st)
+names_full <- function(x) {
+  x <- sub("^Cer\nN-acyl, ", "Ceramides (", x)
+  x <- sub("^SM\nN-acyl, ", "Sphingomyelins (", x)
+  paste0(x, ")")
+}
+heatmap_plot <- tiles +
+  facet_wrap(~panel, nrow = 1, labeller = as_labeller(names_full)) +
+  geom_tile(fill = NA, colour = "grey75", linewidth = 0.25) +
+  geom_text(aes(label = sprintf("%.2f", mean_fc),
+                colour = ifelse(abs(mean_fc) > 0.8 * max(abs(mean_fc)), "white", "black")),
+            size = 4) +
+  scale_colour_identity() +
   scale_x_discrete(expand = expansion(add = 0.5)) +
   scale_y_discrete(expand = expansion(add = 0.5)) +
-  guides(fill = guide_colourbar(title = "Mean log2 fold change", barwidth = 15, barheight = 0.65)) +
-  theme(panel.background = element_rect(fill = "#E9EFF3", colour = NA),
-        panel.border = element_blank(), axis.ticks = element_blank(),
-        strip.background = element_rect(fill = "#173A53", colour = NA),
-        strip.text = element_text(colour = "white", size = 13, margin = margin(6, 0, 6, 0)),
-        panel.spacing = unit(12, "pt"),
-        plot.title = element_text(colour = "#173A53", size = 16),
-        plot.title.position = "plot", axis.text = element_text(colour = "#354F63"),
-        legend.margin = margin(0, 0, 0, 0))
-p
+  guides(fill = guide_colourbar(title = "Mean log2 fold change", barwidth = 15, barheight = 0.7)) +
+  theme_classic(base_size = 13) +
+  theme(strip.text = element_text(face = "bold", size = 13),
+        plot.title = element_text(face = "bold", size = 16),
+        axis.text = element_text(colour = "black"),
+        legend.position = "bottom", panel.spacing = grid::unit(1.2, "lines"))
+heatmap_plot
+
+# Optional export at the size used here
+# ggsave("README-n-acyl-heatmap.png", heatmap_plot, width = 10, height = 4.5, dpi = 192, bg = "white")
 ```
 
 </details>
@@ -169,10 +178,32 @@ subset(res$chains$trends, LipidClass == "Cer" & level == "molecular",
 subset(res$structure$combined, Parent == "Cer",
        select = c(Group, Size, Background_size, FDR_primary))
 
-st <- lsea_style(title = "Fold change by N-acyl chain length",
-                 subtitle = "High-fat diet vs normal diet in mouse serum")
-compare_chains(res, classes = c("Cer", "SM"), type = "trend_length", style = st) +
-  ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(0.05, 0.16)))
+library(ggplot2)
+
+st <- lsea_style(
+  palette = "default", curve = "black", base_size = 13,
+  title = "Fold change by N-acyl chain length",
+  subtitle = "High-fat vs normal diet in mouse serum",
+  x_lab = "N-acyl chain length (carbons)"
+)
+names_full <- function(x) {
+  x <- sub("^Cer\nN-acyl, ", "Ceramides (", x)
+  x <- sub("^SM\nN-acyl, ", "Sphingomyelins (", x)
+  paste0(x, ")")
+}
+trend_plot <- compare_chains(res, classes = c("Cer", "SM"),
+                             type = "trend_length", style = st) +
+  facet_wrap(~panel, nrow = 1, labeller = as_labeller(names_full)) +
+  scale_y_continuous(expand = expansion(mult = c(0.05, 0.18))) +
+  theme_classic(base_size = 13) +
+  theme(strip.text = element_text(face = "bold", size = 13),
+        plot.title = element_text(face = "bold", size = 16),
+        axis.text = element_text(colour = "black"),
+        legend.position = "bottom", panel.spacing = grid::unit(1.2, "lines"))
+trend_plot
+
+# Optional export at the size used here
+# ggsave("README-n-acyl-length.png", trend_plot, width = 10, height = 4.7, dpi = 192, bg = "white")
 ```
 
 The fitted lines describe the data. The panels report Spearman correlations
