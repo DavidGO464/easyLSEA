@@ -14,8 +14,14 @@ categories. Within each class, it relates log2 fold changes to chain length
 and unsaturation. It also compares structural subsets within a parent group.
 
 In the [mouse serum example](#mouse-serum-example), all 29 ceramides had
-positive log2 fold changes. **Those with longer N-acyl chains tended to
-show smaller increases.**
+positive log2 fold changes. **Ceramides with longer N-acyl chains tended
+to show smaller increases.**
+
+![Mean log2 fold changes for 29 ceramides and 25 sphingomyelins by N-acyl carbon count and number of double bonds. Among ceramides, the mean is 2.71 at 18:0 and 0.89 at 24:0.](man/figures/README-n-acyl-heatmap.png)
+
+*Each cell shows the mean log2 fold change of intact lipids sharing an
+N-acyl chain length and double-bond count. Both panels use the same colour
+scale. Blank cells indicate combinations absent from the analysed data.*
 
 [English manual](https://cran.r-project.org/web/packages/easyLSEA/vignettes/easyLSEA-manual.html) ·
 [Manual en español](https://cran.r-project.org/web/packages/easyLSEA/vignettes/easyLSEA-manual-es.html) ·
@@ -36,7 +42,7 @@ BiocManager::install(c("fgsea", "limma"), update = FALSE, ask = FALSE)
 
 **Using custom columns?** Version 0.3.1 fixes a bug that could make chain
 trends use `logFC` instead of the selected column.
-[Check which analyses to rerun](https://github.com/DavidGO464/easyLSEA/blob/d348615/NEWS.md#who-should-run-their-analysis-again).
+[Check which analyses to rerun](https://github.com/DavidGO464/easyLSEA/blob/be080ee/NEWS.md#who-should-run-their-analysis-again).
 
 <details>
 <summary>Install the GitHub revision used below (0.3.1)</summary>
@@ -45,7 +51,7 @@ Replace the first line above with this block.
 
 ```r
 if (!requireNamespace("remotes", quietly = TRUE)) install.packages("remotes")
-remotes::install_github("DavidGO464/easyLSEA", ref = "d348615", upgrade = "never")
+remotes::install_github("DavidGO464/easyLSEA", ref = "be080ee", upgrade = "never")
 ```
 
 </details>
@@ -82,6 +88,52 @@ res <- easyLSEA(
 res
 res$qc$counts
 ```
+
+<details>
+<summary>Reproduce the N-acyl heatmaps above</summary>
+
+Run the mouse serum example first. The two cells for ceramides with
+saturated 18:0 and 24:0 N-acyl chains each contain two lipids. Their mean
+log2 fold changes are 2.71 and 0.89, respectively.
+
+```r
+compare_chains(res, classes = c("Cer", "SM"), type = "tile", tile_label = "n")
+```
+
+The call above displays lipid counts. The figure at the top uses the same
+cell means for colour and adds their numeric values with ggplot2.
+
+```r
+library(ggplot2)
+
+st <- lsea_style(
+  palette = "brand", base_size = 13,
+  title = "High-fat vs normal diet in mouse serum", subtitle = "",
+  x_lab = "N-acyl double bonds", y_lab = "N-acyl carbons",
+  legend_position = "bottom"
+)
+p <- compare_chains(res, classes = c("Cer", "SM"), type = "tile",
+                    tile_label = "none", shared_scales = TRUE, style = st)
+p <- p +
+  geom_text(aes(label = sprintf("%.2f", mean_fc)), size = 4, colour = "#132F43") +
+  facet_wrap(~panel, nrow = 1, labeller = as_labeller(function(x)
+    sub("SM\nN-acyl, n = ", "Sphingomyelins  ·  n = ",
+    sub("Cer\nN-acyl, n = ", "Ceramides  ·  n = ", x)))) +
+  scale_x_discrete(expand = expansion(add = 0.5)) +
+  scale_y_discrete(expand = expansion(add = 0.5)) +
+  guides(fill = guide_colourbar(title = "Mean log2 fold change", barwidth = 15, barheight = 0.65)) +
+  theme(panel.background = element_rect(fill = "#E9EFF3", colour = NA),
+        panel.border = element_blank(), axis.ticks = element_blank(),
+        strip.background = element_rect(fill = "#173A53", colour = NA),
+        strip.text = element_text(colour = "white", size = 13, margin = margin(6, 0, 6, 0)),
+        panel.spacing = unit(12, "pt"),
+        plot.title = element_text(colour = "#173A53", size = 16),
+        plot.title.position = "plot", axis.text = element_text(colour = "#354F63"),
+        legend.margin = margin(0, 0, 0, 0))
+p
+```
+
+</details>
 
 ### Three questions about ceramides
 
