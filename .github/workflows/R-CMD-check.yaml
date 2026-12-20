@@ -41,11 +41,7 @@ jobs:
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          # BiocParallel (needed by fgsea) is built from source on Linux and
-          # does not compile against BH 1.90 and later
-          # (https://github.com/Bioconductor/BiocParallel/issues/290).
-          # BH is pinned there until that is fixed; remove this then.
-          extra-packages: any::rcmdcheck${{ runner.os == 'Linux' && ', BH@1.87.0-1' || '' }}
+          extra-packages: any::rcmdcheck
           needs: check
 
       - uses: r-lib/actions/check-r-package@v2
